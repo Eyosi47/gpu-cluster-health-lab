@@ -17,3 +17,7 @@ Reference: [Kubernetes device plugins](https://kubernetes.io/docs/concepts/exten
 ## Engineering portfolio
 
 The [portfolio website source](index.html) is also available on `main` and on the separate [`portfolio` branch](https://github.com/Eyosi47/gpu-cluster-health-lab/tree/portfolio). Open `index.html` in a browser to view it. The GPU lab does not require the website to run.
+
+## Related project
+
+[Infrastructure Telemetry & Incident Analysis](infrastructure-telemetry/) includes a synthetic incident demo, a Python triage CLI, and an optional CloudWatch, Lambda, Bedrock, and S3 adapter.

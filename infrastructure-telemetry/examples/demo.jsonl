@@ -1,0 +1,7 @@
+{"id":"synth-1","timestamp":"2026-01-01T10:00:00Z","service":"gateway","level":"ERROR","code":"DNS_FAILURE"}
+{"id":"synth-2","timestamp":"2026-01-01T10:01:00Z","service":"gateway","level":"ERROR","code":"DNS_FAILURE"}
+{"id":"synth-2","timestamp":"2026-01-01T10:01:00Z","service":"gateway","level":"ERROR","code":"DNS_FAILURE"}
+{"id":"synth-3","timestamp":"2026-01-01T10:03:00Z","service":"api","level":"ERROR","code":"DB_TIMEOUT"}
+{"id":"synth-4","timestamp":"2026-01-01T10:04:00Z","service":"api","level":"INFO","code":"HEALTH_OK"}
+{"id":"synth-5","timestamp":"2026-01-01T10:05:00Z","service":"api","level":"ERROR","code":"UNKNOWN"}
+{"id":"bad-record","service":"api"}
