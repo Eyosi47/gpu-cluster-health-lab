@@ -14,6 +14,20 @@ The degraded fixture shows a Ready node that advertises one GPU but reports zero
 
 Reference: [Kubernetes device plugins](https://kubernetes.io/docs/concepts/extend-kubernetes/compute-storage-net/device-plugins/).
 
+## Synthetic GPU telemetry replay
+
+Compare two snapshots without GPU hardware or a running cluster:
+
+```sh
+python3 dcgm_snapshot.py fixtures/dcgm/normal.json > /tmp/gpu-normal.prom
+python3 dcgm_snapshot.py fixtures/dcgm/incident.json > /tmp/gpu-incident.prom
+diff -u /tmp/gpu-normal.prom /tmp/gpu-incident.prom
+```
+
+Both snapshots emit Prometheus-format temperature, utilization, framebuffer usage, and XID gauges. In the incident fixture, GPU 0 drops to zero utilization and reports a nonzero XID while GPU 1 continues working. XID is an error code, not a cumulative error count. These are synthetic examples, not hardware measurements or a diagnosis. Invalid data exits with code 2 without writing a partial snapshot. The exporter writes a static snapshot to stdout; it does not start a scrape endpoint.
+
+Reference: [NVIDIA DCGM Exporter metrics](https://docs.nvidia.com/datacenter/dcgm/latest/reference/dcgm-exporter-metrics.html).
+
 ## Engineering portfolio
 
 The [portfolio website source](index.html) is on `main`. Open `index.html` in a browser to view it. The GPU lab does not require the website to run.
