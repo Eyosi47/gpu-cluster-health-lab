@@ -28,6 +28,26 @@ Both snapshots emit Prometheus-format temperature, utilization, framebuffer usag
 
 Reference: [NVIDIA DCGM Exporter metrics](https://docs.nvidia.com/datacenter/dcgm/latest/reference/dcgm-exporter-metrics.html).
 
+## Local Prometheus scrape demo
+
+Start the loopback-only exporter from the repository root:
+
+```sh
+python3 dcgm_exporter.py fixtures/dcgm/incident.json
+```
+
+In another terminal, run `curl --fail http://127.0.0.1:9400/metrics`. For the normal case, stop the exporter and restart it with `fixtures/dcgm/normal.json` on the same port. To see the unavailable case, stop the exporter and run the same curl command again; the connection should fail rather than return zero samples.
+
+If you already have Prometheus running natively on the same machine, use the included [scrape configuration](monitoring/prometheus.yml) (for a fresh instance: `prometheus --config.file=monitoring/prometheus.yml`). Compare `up{job="gpu_lab"}` with `DCGM_FI_DEV_XID_ERRORS{job="gpu_lab"}`:
+
+| Case | Scrape status | GPU signal |
+| --- | --- | --- |
+| Normal fixture | `up = 1` | Both synthetic XID codes are zero |
+| Incident fixture | `up = 1` | Synthetic GPU 0 emits nonzero XID; GPU 1 still emits its own sample |
+| Stopped exporter | `up = 0` after a failed scrape | No fresh GPU samples; older points may remain visible in a chart |
+
+The Python tests verify actual HTTP responses and a refused connection after stopping the exporter. The Prometheus config is optional; a running Prometheus server is not required for the Python tests. All metrics are synthetic. See [Prometheus job and scrape health](https://prometheus.io/docs/concepts/jobs_instances/).
+
 ## Engineering portfolio
 
 The [portfolio website source](index.html) is on `main`. Open `index.html` in a browser to view it. The GPU lab does not require the website to run.
