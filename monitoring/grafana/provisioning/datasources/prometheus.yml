@@ -1,0 +1,9 @@
+apiVersion: 1
+
+datasources:
+  - name: GPU Lab Prometheus
+    uid: gpu-lab-prometheus
+    type: prometheus
+    access: proxy
+    url: http://127.0.0.1:9090
+    editable: false

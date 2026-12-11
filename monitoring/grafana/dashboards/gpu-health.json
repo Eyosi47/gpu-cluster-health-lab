@@ -1,0 +1,265 @@
+{
+  "uid": "gpu-lab-demo",
+  "title": "GPU Health Lab (Synthetic)",
+  "description": "Replay normal, synthetic device XID and missing exporter scenarios. Not real GPU telemetry.",
+  "schemaVersion": 39,
+  "version": 1,
+  "tags": [
+    "synthetic",
+    "gpu-lab"
+  ],
+  "time": {
+    "from": "now-5m",
+    "to": "now"
+  },
+  "refresh": "5s",
+  "editable": false,
+  "panels": [
+    {
+      "id": 1,
+      "title": "Exporter scrape health",
+      "description": "UP means Prometheus can scrape the exporter. DOWN means the latest scrape failed. No data means there is no current up series.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gpu-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gpu-lab-prometheus"
+          },
+          "expr": "up{job=\"gpu_lab\"}",
+          "legendFormat": "{{instance}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "No data",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 2,
+      "title": "GPU XID code",
+      "description": "Nonzero values are synthetic device error codes, not a counter. Old samples may remain after exporter loss.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gpu-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 18,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gpu-lab-prometheus"
+          },
+          "expr": "DCGM_FI_DEV_XID_ERRORS{job=\"gpu_lab\"}",
+          "legendFormat": "{{node}} GPU {{gpu}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "No data",
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "GPU utilization",
+      "description": "Compare devices; zero utilization alone is not a fault diagnosis.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gpu-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gpu-lab-prometheus"
+          },
+          "expr": "DCGM_FI_DEV_GPU_UTIL{job=\"gpu_lab\"}",
+          "legendFormat": "{{node}} GPU {{gpu}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "No data",
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "GPU temperature",
+      "description": "Synthetic temperature, not a measured benchmark.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gpu-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 6,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gpu-lab-prometheus"
+          },
+          "expr": "DCGM_FI_DEV_GPU_TEMP{job=\"gpu_lab\"}",
+          "legendFormat": "{{node}} GPU {{gpu}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "noValue": "No data",
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "GPU framebuffer used",
+      "description": "Synthetic memory usage in MiB.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gpu-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 6,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gpu-lab-prometheus"
+          },
+          "expr": "DCGM_FI_DEV_FB_USED{job=\"gpu_lab\"}",
+          "legendFormat": "{{node}} GPU {{gpu}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "mbytes",
+          "noValue": "No data",
+          "custom": {
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        }
+      }
+    }
+  ]
+}

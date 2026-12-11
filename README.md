@@ -24,7 +24,7 @@ python3 dcgm_snapshot.py fixtures/dcgm/incident.json > /tmp/gpu-incident.prom
 diff -u /tmp/gpu-normal.prom /tmp/gpu-incident.prom
 ```
 
-Both snapshots emit Prometheus-format temperature, utilization, framebuffer usage, and XID gauges. In the incident fixture, GPU 0 drops to zero utilization and reports a nonzero XID while GPU 1 continues working. XID is an error code, not a cumulative error count. These are synthetic examples, not hardware measurements or a diagnosis. Invalid data exits with code 2 without writing a partial snapshot. The exporter writes a static snapshot to stdout; it does not start a scrape endpoint.
+Both snapshots emit Prometheus-format temperature, utilization, framebuffer usage, and XID gauges. In the incident fixture, GPU 0 drops to zero utilization and reports a nonzero XID while GPU 1 continues working. XID is an error code, not a cumulative error count. These are synthetic examples, not hardware measurements or a diagnosis. Invalid data exits with code 2 without writing a partial snapshot. The snapshot CLI writes to stdout. The separate HTTP exporter below serves a selected snapshot.
 
 Reference: [NVIDIA DCGM Exporter metrics](https://docs.nvidia.com/datacenter/dcgm/latest/reference/dcgm-exporter-metrics.html).
 
@@ -47,6 +47,8 @@ If you already have Prometheus running natively on the same machine, use the inc
 | Stopped exporter | `up = 0` after a failed scrape | No fresh GPU samples; older points may remain visible in a chart |
 
 The Python tests verify actual HTTP responses and a refused connection after stopping the exporter. The Prometheus config is optional; a running Prometheus server is not required for the Python tests. All metrics are synthetic. See [Prometheus job and scrape health](https://prometheus.io/docs/concepts/jobs_instances/).
+
+The [Grafana dashboard and troubleshooting runbook](monitoring/README.md) walk through all three states with native Prometheus and Grafana.
 
 ## Engineering portfolio
 
