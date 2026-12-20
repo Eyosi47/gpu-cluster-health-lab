@@ -1,0 +1,7 @@
+[
+  {"scope": "prod", "resource": "app", "cidr": "10.10.0.0/16"},
+  {"scope": "prod", "resource": "app-a", "cidr": "10.10.1.0/24", "parent": "app"},
+  {"scope": "prod", "resource": "app-b", "cidr": "10.10.2.0/24", "parent": "app"},
+  {"scope": "prod", "resource": "shared", "cidr": "10.20.0.0/16"},
+  {"scope": "lab", "resource": "sandbox", "cidr": "10.10.0.0/16"}
+]

@@ -57,3 +57,7 @@ The [portfolio website source](index.html) is on `main`. Open `index.html` in a 
 ## Related project
 
 [Infrastructure Telemetry & Incident Analysis](infrastructure-telemetry/) includes a synthetic incident demo, a Python triage CLI, and an optional CloudWatch, Lambda, Bedrock, and S3 adapter.
+
+## Related portfolio lab
+
+- [Network IP inventory reconciliation](network-ipam/README.md): offline CIDR drift and overlap checks.
