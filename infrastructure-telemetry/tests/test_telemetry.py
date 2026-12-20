@@ -8,6 +8,8 @@ import sys
 import unittest
 from unittest.mock import Mock
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from aws_adapter import bedrock_rank, handle
 from telemetry import add_model_ranking, analyze
 
