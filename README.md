@@ -61,3 +61,5 @@ The [portfolio website source](index.html) is on `main`. Open `index.html` in a 
 ## Related portfolio lab
 
 - [Network IP inventory reconciliation](network-ipam/README.md): offline CIDR drift and overlap checks.
+
+- [Recovery handoff checker](recovery-handoff/README.md): offline recovery evidence gates and next-owner reporting.

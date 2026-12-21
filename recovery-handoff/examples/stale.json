@@ -1,0 +1,20 @@
+[
+  {
+    "step": "backup",
+    "at": "2026-12-20T11:00:00Z",
+    "result": "pass",
+    "reference": "fixture-backup"
+  },
+  {
+    "step": "restore",
+    "at": "2026-12-21T12:00:00Z",
+    "result": "pass",
+    "reference": "fixture-restore"
+  },
+  {
+    "step": "smoke",
+    "at": "2026-12-21T13:00:00Z",
+    "result": "pass",
+    "reference": "fixture-smoke"
+  }
+]
