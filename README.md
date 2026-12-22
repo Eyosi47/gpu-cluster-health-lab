@@ -1,5 +1,18 @@
 # GPU Cluster Health Lab
 
+## Start here
+
+These small, tested labs use synthetic data. No cloud deployment or GPU hardware is required.
+
+| Demo | What it demonstrates |
+| --- | --- |
+| [GPU incident runbook](monitoring/README.md) | Separate a device error from an exporter outage. |
+| [Network inventory lab](network-ipam/README.md) | Detect changed CIDRs and overlapping allocations. |
+| [Recovery handoff checker](recovery-handoff/README.md) | Block on missing or stale evidence and identify the next owner. |
+| [Infrastructure telemetry](infrastructure-telemetry/README.md) | Group repeated events into evidence-linked incident findings. |
+| [Security group policy review](https://github.com/Eyosi47/cloud-security-lab/tree/main/security-group-review) | Review fictional ingress rules for unrestricted sensitive access. |
+
+
 A Python 3.10+ CLI that checks a saved Kubernetes NodeList for GPU node readiness. No dependencies, credentials, live cluster, or GPU hardware are needed for this demo.
 
 ```sh
