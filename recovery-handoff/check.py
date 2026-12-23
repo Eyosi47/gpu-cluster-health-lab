@@ -1,5 +1,6 @@
 """Evaluate fictional recovery evidence in dependency order."""
 import argparse
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
@@ -10,6 +11,36 @@ STEPS = (
     ("restore", "Data operator", "Validate the restored dataset."),
     ("smoke", "Service operator", "Run the application smoke check."),
 )
+
+
+# Identity of the verified backup, the recovery attempt, and the restored data
+# must agree across the checkpoints in strict mode.
+REQUIRED_IDS = {
+    "backup": ("run_id", "backup_id"),
+    "restore": ("run_id", "backup_id", "artifact_id"),
+    "smoke": ("run_id", "artifact_id"),
+}
+
+
+@dataclass(frozen=True)
+class Evidence:
+    at: datetime
+    result: str
+    reference: str
+    ids: dict
+
+
+def require_id(value, field):
+    if not isinstance(value, str) or not value.strip() or value != value.strip():
+        raise ValueError(f"{field} must be a nonempty string without surrounding whitespace")
+    return value
+
+
+def strict_validate(evidence, expected_run_id):
+    require_id(expected_run_id, "expected run ID")
+    for step, row in evidence.items():
+        for field in REQUIRED_IDS[step]:
+            require_id(row.ids.get(field), f"{step}.{field}")
 
 
 def timestamp(value):
@@ -37,40 +68,71 @@ def parse(rows):
             raise ValueError(f"row {i}: result must be pass or fail")
         if not isinstance(reference, str) or not reference.strip():
             raise ValueError(f"row {i}: reference must be a nonempty string")
-        evidence[step] = (timestamp(row.get("at")), result, reference)
+        evidence[step] = Evidence(
+            timestamp(row.get("at")), result, reference,
+            {field: row.get(field) for field in REQUIRED_IDS[step]},
+        )
     return evidence
 
 
-def evaluate(evidence, as_of, max_backup_age):
+def identity_mismatch(step, row, evidence, expected_run_id):
+    """Return the first declared identity mismatch within an eligible phase."""
+    comparisons = [("run_id", expected_run_id, "run_id_mismatch")]
+    if step == "restore":
+        comparisons.append(("backup_id", evidence["backup"].ids["backup_id"], "backup_id_mismatch"))
+    elif step == "smoke":
+        comparisons.append(("artifact_id", evidence["restore"].ids["artifact_id"], "artifact_id_mismatch"))
+    for field, expected, reason in comparisons:
+        observed = row.ids[field]
+        if observed != expected:
+            return {"reason": reason, "field": field, "expected": expected, "observed": observed}
+    return None
+
+
+def evaluate(evidence, as_of, max_backup_age, expected_run_id=None):
+    strict = expected_run_id is not None
+    if strict:
+        strict_validate(evidence, expected_run_id)
     report = {"as_of": as_of.isoformat(), "status": "ready", "checks": [], "handoff": None}
+    if strict:
+        report.update(mode="strict", expected_run_id=expected_run_id)
     previous = None
     for step, owner, action in STEPS:
         row = evidence.get(step)
-        record = {"step": step, "reference": row[2] if row else None}
+        record = {"step": step, "reference": row.reference if row else None}
+        if strict and row:
+            record["identities"] = row.ids.copy()
         report["checks"].append(record)
         if report["handoff"] is not None:
             record.update(status="skipped", reason="blocked_by_prerequisite")
             continue
         reason = None
+        mismatch = None
         if row is None:
             reason = "missing_evidence"
-        else:
-            at, result, _ = row
-            if at > as_of:
-                reason = "future_evidence"
-            elif previous is not None and at < previous:
-                reason = "out_of_order"
-            elif result == "fail":
-                reason = "reported_failure"
-            elif step == "backup" and as_of - at > max_backup_age:
-                reason = "stale_backup_verification"
+        elif row.at > as_of:
+            reason = "future_evidence"
+        elif previous is not None and row.at < previous:
+            reason = "out_of_order"
+        elif row.result == "fail":
+            reason = "reported_failure"
+        elif step == "backup" and as_of - row.at > max_backup_age:
+            reason = "stale_backup_verification"
+        elif strict:
+            mismatch = identity_mismatch(step, row, evidence, expected_run_id)
+            if mismatch:
+                reason = mismatch["reason"]
+                action = f"Recheck {mismatch['field']} and collect evidence for the expected recovery context."
         if reason is not None:
             record.update(status="blocked", reason=reason)
             report["status"] = "blocked"
             report["handoff"] = {"step": step, "owner": owner, "reason": reason, "next_action": action}
+            if mismatch:
+                record["mismatch"] = mismatch
+                report["handoff"]["mismatch"] = mismatch
         else:
             record["status"] = "accepted"
-            previous = row[0]
+            previous = row.at
     return report
 
 
@@ -79,13 +141,16 @@ def main(argv=None):
     parser.add_argument("evidence", type=Path)
     parser.add_argument("--as-of", required=True)
     parser.add_argument("--max-backup-age-hours", type=int, default=24)
+    parser.add_argument("--strict-run-id", metavar="RUN_ID",
+                        help="Require matching declared run, backup, and artifact identities.")
     args = parser.parse_args(argv)
     try:
         if not 1 <= args.max_backup_age_hours <= 8760:
             raise ValueError("max backup age must be 1–8760 hours")
         as_of = timestamp(args.as_of)
         rows = json.loads(args.evidence.read_text(encoding="utf-8"))
-        report = evaluate(parse(rows), as_of, timedelta(hours=args.max_backup_age_hours))
+        report = evaluate(parse(rows), as_of, timedelta(hours=args.max_backup_age_hours),
+                          expected_run_id=args.strict_run_id)
     except (OSError, ValueError, OverflowError) as error:
         print(f"Invalid evidence or options: {error}", file=sys.stderr)
         return 2
