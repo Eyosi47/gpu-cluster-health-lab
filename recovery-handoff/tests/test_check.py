@@ -81,3 +81,106 @@ class HandoffTests(unittest.TestCase):
                         self.assertIn("Invalid evidence", result.stderr)
                     else:
                         self.assertIn("status", json.loads(result.stdout))
+
+
+def identified_evidence():
+    rows = evidence()
+    for row in rows:
+        row["run_id"] = "demo-run-a"
+    rows[0]["backup_id"] = "demo-backup-a"
+    rows[1].update(backup_id="demo-backup-a", artifact_id="demo-restore-a")
+    rows[2]["artifact_id"] = "demo-restore-a"
+    return rows
+
+
+class StrictIdentityTests(unittest.TestCase):
+    def report(self, rows, run_id="demo-run-a"):
+        return evaluate(parse(rows), timestamp(NOW), timedelta(hours=24), expected_run_id=run_id)
+
+    def test_matching_run_backup_and_artifact(self):
+        report = self.report(identified_evidence()[::-1])
+        self.assertEqual(report["status"], "ready")
+        self.assertEqual(report["mode"], "strict")
+        self.assertEqual(report["expected_run_id"], "demo-run-a")
+        self.assertEqual(report["checks"][2]["identities"]["artifact_id"], "demo-restore-a")
+
+    def test_passing_rows_from_different_runs_block_restore(self):
+        rows = identified_evidence()
+        rows[1]["run_id"] = "demo-run-b"
+        rows[2]["run_id"] = "demo-run-b"
+        report = self.report(rows)
+        self.assertEqual(report["handoff"]["step"], "restore")
+        self.assertEqual(report["handoff"]["owner"], "Data operator")
+        self.assertEqual(report["handoff"]["reason"], "run_id_mismatch")
+        self.assertEqual(report["handoff"]["mismatch"]["expected"], "demo-run-a")
+        self.assertEqual(report["handoff"]["mismatch"]["observed"], "demo-run-b")
+        self.assertEqual(report["checks"][2]["status"], "skipped")
+        # Basic mode is retained for the old timestamp-only demo.
+        self.assertEqual(evaluate(parse(rows), timestamp(NOW), timedelta(hours=24))["status"], "ready")
+
+    def test_restore_from_wrong_backup(self):
+        rows = identified_evidence()
+        rows[1]["backup_id"] = "demo-backup-b"
+        report = self.report(rows)
+        self.assertEqual(report["handoff"]["reason"], "backup_id_mismatch")
+        self.assertEqual(report["checks"][2]["status"], "skipped")
+
+    def test_passing_smoke_on_wrong_restored_artifact(self):
+        rows = identified_evidence()
+        rows[2]["artifact_id"] = "demo-restore-b"
+        report = self.report(rows)
+        self.assertEqual(report["handoff"]["reason"], "artifact_id_mismatch")
+        self.assertEqual(report["handoff"]["owner"], "Service operator")
+        self.assertEqual(report["handoff"]["mismatch"]["field"], "artifact_id")
+
+    def test_requested_run_must_match_first_checkpoint(self):
+        report = self.report(identified_evidence(), run_id="other-run")
+        self.assertEqual(report["handoff"]["step"], "backup")
+        self.assertEqual(report["checks"][1]["status"], "skipped")
+
+    def test_missing_checkpoint_is_blocked_not_invalid(self):
+        report = self.report(identified_evidence()[:2])
+        self.assertEqual(report["handoff"]["reason"], "missing_evidence")
+        self.assertEqual(report["handoff"]["step"], "smoke")
+
+    def test_strict_id_requirements_do_not_fall_back(self):
+        for index, field in ((0, "run_id"), (0, "backup_id"), (1, "backup_id"),
+                             (1, "artifact_id"), (2, "artifact_id")):
+            for value in (None, "", 123, " whitespace "):
+                rows = identified_evidence()
+                rows[index][field] = value
+                with self.subTest(index=index, field=field, value=value), self.assertRaises(ValueError):
+                    self.report(rows)
+
+    def test_all_present_rows_validated_even_after_blocker(self):
+        rows = identified_evidence()
+        rows[0]["result"] = "fail"
+        del rows[2]["artifact_id"]
+        with self.assertRaises(ValueError):
+            self.report(rows)
+
+    def test_matching_ids_do_not_override_freshness(self):
+        rows = identified_evidence()
+        rows[0]["at"] = "2026-12-20T11:00:00Z"
+        self.assertEqual(self.report(rows)["handoff"]["reason"], "stale_backup_verification")
+
+    def test_strict_cli_exit_codes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "evidence.json"
+            wrong = identified_evidence()
+            wrong[-1]["artifact_id"] = "wrong"
+            for rows, run_id, code in [(identified_evidence(), "demo-run-a", 0),
+                                       (wrong, "demo-run-a", 1),
+                                       (evidence(), "demo-run-a", 2),
+                                       (identified_evidence(), "", 2)]:
+                file.write_text(json.dumps(rows), encoding="utf-8")
+                with self.subTest(code=code, run_id=run_id):
+                    result = subprocess.run(
+                        [sys.executable, str(SCRIPT), str(file), "--as-of", NOW, "--strict-run-id", run_id],
+                        capture_output=True, text=True)
+                    self.assertEqual(result.returncode, code, result.stderr)
+                    if code == 2:
+                        self.assertEqual(result.stdout, "")
+                        self.assertIn("Invalid evidence", result.stderr)
+                    else:
+                        self.assertEqual(json.loads(result.stdout)["mode"], "strict")
