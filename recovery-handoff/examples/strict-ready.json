@@ -1,0 +1,27 @@
+[
+  {
+    "step": "backup",
+    "at": "2026-12-21T11:00:00Z",
+    "result": "pass",
+    "reference": "fixture-backup",
+    "run_id": "demo-run-a",
+    "backup_id": "demo-backup-a"
+  },
+  {
+    "step": "restore",
+    "at": "2026-12-21T12:00:00Z",
+    "result": "pass",
+    "reference": "fixture-restore",
+    "run_id": "demo-run-a",
+    "backup_id": "demo-backup-a",
+    "artifact_id": "demo-restore-a"
+  },
+  {
+    "step": "smoke",
+    "at": "2026-12-21T13:00:00Z",
+    "result": "pass",
+    "reference": "fixture-smoke",
+    "run_id": "demo-run-a",
+    "artifact_id": "demo-restore-a"
+  }
+]

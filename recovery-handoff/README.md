@@ -27,3 +27,37 @@ blocker, even if their recorded result says pass.
 The checker evaluates declared evidence. It does not verify references,
 measure recovery point or recovery time, restore backups, or certify
 production readiness.
+
+## Strict mode: check evidence identity, not just time
+
+Basic mode (above) checks freshness, order, and reported results only.
+Passing evidence can still refer to the wrong recovery. Use strict mode when
+the caller knows the intended recovery run ID and the evidence includes:
+
+| Step | Required IDs in addition to the basic fields |
+| --- | --- |
+| Backup | `run_id`, `backup_id` |
+| Restore | `run_id`, `backup_id`, `artifact_id` |
+| Smoke | `run_id`, `artifact_id` |
+
+The expected run ID is supplied by the caller, not inferred from the evidence.
+All present rows must have nonempty string IDs. The restore must declare the
+same backup ID as the accepted backup check, and the smoke result must declare
+the same artifact ID as the accepted restore check.
+
+```sh
+python3 recovery-handoff/check.py recovery-handoff/examples/strict-ready.json --as-of 2026-12-21T14:00:00Z --strict-run-id demo-run-a
+python3 recovery-handoff/check.py recovery-handoff/examples/strict-mixed-run.json --as-of 2026-12-21T14:00:00Z --strict-run-id demo-run-a
+python3 recovery-handoff/check.py recovery-handoff/examples/strict-wrong-artifact.json --as-of 2026-12-21T14:00:00Z --strict-run-id demo-run-a
+```
+
+The first exits 0. The other two exit 1 despite all three evidence rows
+reporting pass. The first blocker identifies the mismatch, expected and
+observed IDs, owner, and next action. Missing whole checkpoints are blocked;
+if a present row is missing an ID or has a malformed ID, strict mode instead
+exits 2, including malformed rows after an earlier failed check. Strict mode
+does not silently revert to the basic format.
+
+These are fictional identifiers and declared consistency checks, not
+authentication, backup integrity verification, or proof that any disaster
+recovery took place.
