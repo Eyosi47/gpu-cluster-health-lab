@@ -1,0 +1,6 @@
+{
+  "synthetic": true,
+  "devices": [
+    {"node": "demo-worker", "gpu": 1, "temperature_c": 51, "utilization_pct": 30, "memory_used_mib": 1780, "xid": 0}
+  ]
+}

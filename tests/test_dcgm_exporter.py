@@ -44,6 +44,16 @@ class ExporterTest(unittest.TestCase):
                 self.assertIn(f'DCGM_FI_DEV_XID_ERRORS{{Hostname="demo-worker",gpu="0"}} {xid}\n'.encode(),
                               body)
 
+    def test_partial_fixture_is_reachable_but_one_expected_gpu_is_absent(self):
+        with serving("partial.json") as port:
+            status, mime, body = scrape(port)
+            self.assertEqual((status, mime), (200, METRICS_CONTENT_TYPE))
+            xid_samples = [line for line in body.splitlines()
+                           if line.startswith(b"DCGM_FI_DEV_XID_ERRORS{")]
+            self.assertEqual(xid_samples, [
+                b'DCGM_FI_DEV_XID_ERRORS{Hostname="demo-worker",gpu="1"} 0',
+            ])
+
     def test_stopped_exporter_is_not_a_zero_sample(self):
         with serving("incident.json") as port:
             self.assertEqual(scrape(port)[0], 200)
