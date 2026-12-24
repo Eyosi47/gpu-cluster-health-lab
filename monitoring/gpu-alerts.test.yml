@@ -1,0 +1,151 @@
+rule_files:
+  - gpu-alerts.yml
+evaluation_interval: 5s
+tests:
+  - name: healthy scrape with both expected devices
+    interval: 5s
+    input_series:
+      - series: 'up{job="gpu_lab",instance="127.0.0.1:9400"}'
+        values: '1+0x12'
+      - series: 'DCGM_FI_DEV_XID_ERRORS{job="gpu_lab",instance="127.0.0.1:9400",Hostname="demo-worker",gpu="0"}'
+        values: '0+0x12'
+      - series: 'DCGM_FI_DEV_XID_ERRORS{job="gpu_lab",instance="127.0.0.1:9400",Hostname="demo-worker",gpu="1"}'
+        values: '0+0x12'
+    promql_expr_test:
+      - expr: count(gpu_lab_expected_device)
+        eval_time: 1m
+        exp_samples:
+          - labels: '{}'
+            value: 2
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: GPUExporterDown
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: GPUDeviceTelemetryMissing
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: GPUDeviceXID
+        exp_alerts: []
+
+  - name: fresh XID is a device signal not a scrape outage
+    interval: 5s
+    input_series:
+      - series: 'up{job="gpu_lab",instance="127.0.0.1:9400"}'
+        values: '1+0x12'
+      - series: 'DCGM_FI_DEV_XID_ERRORS{job="gpu_lab",instance="127.0.0.1:9400",Hostname="demo-worker",gpu="0"}'
+        values: '0+0x1 31+0x10'
+      - series: 'DCGM_FI_DEV_XID_ERRORS{job="gpu_lab",instance="127.0.0.1:9400",Hostname="demo-worker",gpu="1"}'
+        values: '0+0x12'
+    alert_rule_test:
+      - eval_time: 10s
+        alertname: GPUDeviceXID
+        exp_alerts:
+          - exp_labels:
+              job: gpu_lab
+              instance: "127.0.0.1:9400"
+              Hostname: demo-worker
+              gpu: "0"
+              severity: warning
+            exp_annotations:
+              summary: "Expected GPU 0 reports a fresh nonzero XID"
+      - eval_time: 1m
+        alertname: GPUExporterDown
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: GPUDeviceTelemetryMissing
+        exp_alerts: []
+
+  - name: failed scrape suppresses device alerts despite old GPU samples
+    interval: 5s
+    input_series:
+      - series: 'up{job="gpu_lab",instance="127.0.0.1:9400"}'
+        values: '1+0x2 0+0x9'
+      - series: 'DCGM_FI_DEV_XID_ERRORS{job="gpu_lab",instance="127.0.0.1:9400",Hostname="demo-worker",gpu="0"}'
+        values: '31+0x2 _ _ _ _ _ _ _ _ _ _'
+      - series: 'DCGM_FI_DEV_XID_ERRORS{job="gpu_lab",instance="127.0.0.1:9400",Hostname="demo-worker",gpu="1"}'
+        values: '0+0x2 _ _ _ _ _ _ _ _ _ _'
+    alert_rule_test:
+      - eval_time: 15s
+        alertname: GPUDeviceXID
+        exp_alerts: []
+      - eval_time: 25s
+        alertname: GPUExporterDown
+        exp_alerts: []
+      - eval_time: 30s
+        alertname: GPUExporterDown
+        exp_alerts:
+          - exp_labels:
+              job: gpu_lab
+              instance: "127.0.0.1:9400"
+              severity: warning
+            exp_annotations:
+              summary: "GPU lab exporter scrape is failing"
+      - eval_time: 1m
+        alertname: GPUDeviceTelemetryMissing
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: GPUDeviceXID
+        exp_alerts: []
+
+  - name: recovered scrape missing just GPU zero then full recovery
+    interval: 5s
+    input_series:
+      - series: 'up{job="gpu_lab",instance="127.0.0.1:9400"}'
+        values: '1+0x2 0+0x2 1+0x7'
+      - series: 'DCGM_FI_DEV_XID_ERRORS{job="gpu_lab",instance="127.0.0.1:9400",Hostname="demo-worker",gpu="0"}'
+        values: '31+0x2 stale _ _ _ _ _ _ _ _ _ 0'
+      - series: 'DCGM_FI_DEV_XID_ERRORS{job="gpu_lab",instance="127.0.0.1:9400",Hostname="demo-worker",gpu="1"}'
+        values: '0+0x2 stale _ _ 0+0x7'
+    alert_rule_test:
+      - eval_time: 50s
+        alertname: GPUDeviceTelemetryMissing
+        exp_alerts: []
+      - eval_time: 55s
+        alertname: GPUDeviceTelemetryMissing
+        exp_alerts:
+          - exp_labels:
+              job: gpu_lab
+              instance: "127.0.0.1:9400"
+              Hostname: demo-worker
+              gpu: "0"
+              severity: warning
+            exp_annotations:
+              summary: "Expected GPU 0 is missing XID telemetry"
+      - eval_time: 1m
+        alertname: GPUDeviceXID
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: GPUExporterDown
+        exp_alerts: []
+      - eval_time: 1m5s
+        alertname: GPUDeviceTelemetryMissing
+        exp_alerts: []
+
+  - name: successful scrape with aged nonzero XID and no stale marker
+    interval: 5s
+    input_series:
+      - series: 'up{job="gpu_lab",instance="127.0.0.1:9400"}'
+        values: '1+0x12'
+      - series: 'DCGM_FI_DEV_XID_ERRORS{job="gpu_lab",instance="127.0.0.1:9400",Hostname="demo-worker",gpu="0"}'
+        values: '31 _ _ _ _ _ _ _ _ _ _ _ _'
+      - series: 'DCGM_FI_DEV_XID_ERRORS{job="gpu_lab",instance="127.0.0.1:9400",Hostname="demo-worker",gpu="1"}'
+        values: '0+0x12'
+    alert_rule_test:
+      - eval_time: 15s
+        alertname: GPUDeviceXID
+        exp_alerts: []
+      - eval_time: 40s
+        alertname: GPUDeviceTelemetryMissing
+        exp_alerts: []
+      - eval_time: 45s
+        alertname: GPUDeviceTelemetryMissing
+        exp_alerts:
+          - exp_labels:
+              job: gpu_lab
+              instance: "127.0.0.1:9400"
+              Hostname: demo-worker
+              gpu: "0"
+              severity: warning
+            exp_annotations:
+              summary: "Expected GPU 0 is missing XID telemetry"
