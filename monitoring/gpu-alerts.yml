@@ -1,0 +1,56 @@
+groups:
+  - name: gpu-lab
+    interval: 5s
+    rules:
+      # Independent expected inventory for this fixed synthetic target.
+      # Never derive these records from current exporter metrics.
+      - record: gpu_lab_expected_device
+        expr: vector(1)
+        labels:
+          job: gpu_lab
+          instance: "127.0.0.1:9400"
+          Hostname: demo-worker
+          gpu: "0"
+      - record: gpu_lab_expected_device
+        expr: vector(1)
+        labels:
+          job: gpu_lab
+          instance: "127.0.0.1:9400"
+          Hostname: demo-worker
+          gpu: "1"
+
+      - alert: GPUExporterDown
+        expr: up{job="gpu_lab",instance="127.0.0.1:9400"} == 0
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: "GPU lab exporter scrape is failing"
+
+      - alert: GPUDeviceTelemetryMissing
+        expr: |
+          (
+            gpu_lab_expected_device
+            unless on (job, instance, Hostname, gpu)
+              present_over_time(DCGM_FI_DEV_XID_ERRORS{job="gpu_lab"}[30s])
+          )
+          and on (job, instance) (up{job="gpu_lab"} == 1)
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Expected GPU {{ $labels.gpu }} is missing XID telemetry"
+
+      - alert: GPUDeviceXID
+        expr: |
+          (
+            DCGM_FI_DEV_XID_ERRORS{job="gpu_lab"} != 0
+            and on (job, instance, Hostname, gpu)
+              (time() - timestamp(DCGM_FI_DEV_XID_ERRORS{job="gpu_lab"}) < 15)
+          )
+          and on (job, instance, Hostname, gpu) gpu_lab_expected_device
+          and on (job, instance) (up{job="gpu_lab"} == 1)
+        labels:
+          severity: warning
+        annotations:
+          summary: "Expected GPU {{ $labels.gpu }} reports a fresh nonzero XID"
