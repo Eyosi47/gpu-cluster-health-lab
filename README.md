@@ -6,7 +6,7 @@ These small, tested labs use synthetic data. No cloud deployment or GPU hardware
 
 | Demo | What it demonstrates |
 | --- | --- |
-| [GPU incident runbook](monitoring/README.md) | Separate a device error from an exporter outage. |
+| [GPU incident runbook](monitoring/README.md) | Separate a device error, exporter outage, and partial telemetry loss. |
 | [Network inventory lab](network-ipam/README.md) | Detect changed CIDRs and overlapping allocations. |
 | [Recovery handoff checker](recovery-handoff/README.md) | Block on missing or stale evidence and identify the next owner. |
 | [Infrastructure telemetry](infrastructure-telemetry/README.md) | Group repeated events into evidence-linked incident findings. |
@@ -61,7 +61,7 @@ If you already have Prometheus running natively on the same machine, use the inc
 
 The Python tests verify actual HTTP responses and a refused connection after stopping the exporter. The Prometheus config is optional; a running Prometheus server is not required for the Python tests. All metrics are synthetic. See [Prometheus job and scrape health](https://prometheus.io/docs/concepts/jobs_instances/).
 
-The [Grafana dashboard and troubleshooting runbook](monitoring/README.md) walk through all three states with native Prometheus and Grafana.
+The [Grafana dashboard and troubleshooting runbook](monitoring/README.md) walk through normal, device-error, exporter-outage, and partial-telemetry states with native Prometheus and Grafana.
 
 ## Engineering portfolio
 
