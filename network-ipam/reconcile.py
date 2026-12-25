@@ -2,7 +2,7 @@
 import argparse
 from dataclasses import dataclass
 from ipaddress import IPv4Network, IPv6Network, ip_network
-from itertools import combinations
+from itertools import combinations, product
 import json
 from pathlib import Path
 import sys
@@ -78,7 +78,51 @@ def topology(inventory, source):
     return findings
 
 
-def reconcile(expected, observed):
+def parse_connections(rows, known_scopes):
+    """Validate explicitly connected scope pairs; no inferred transitivity."""
+    if not isinstance(rows, list):
+        raise ValueError("connected scopes must be a JSON array")
+    pairs = set()
+    for index, row in enumerate(rows, 1):
+        if (not isinstance(row, list) or len(row) != 2
+                or any(not isinstance(scope, str) or not scope.strip() for scope in row)):
+            raise ValueError(f"connection {index}: expected two nonempty scope names")
+        left, right = row
+        if left == right:
+            raise ValueError(f"connection {index}: scopes must be distinct")
+        if left not in known_scopes or right not in known_scopes:
+            raise ValueError(f"connection {index}: unknown scope")
+        pair = tuple(sorted(row))
+        if pair in pairs:
+            raise ValueError(f"connection {index}: duplicate pair")
+        pairs.add(pair)
+    return sorted(pairs)
+
+
+def connected_overlaps(inventory, source, pairs):
+    """Compare top-level allocations of explicitly connected scopes."""
+    roots = {}
+    for key in sorted(inventory):
+        item = inventory[key]
+        if item.parent is None:
+            roots.setdefault(item.scope, []).append(item)
+    findings = []
+    for scope_a, scope_b in pairs:
+        for left, right in product(roots.get(scope_a, ()), roots.get(scope_b, ())):
+            if (left.network.version == right.network.version
+                    and left.network.overlaps(right.network)):
+                findings.append({
+                    "type": "connected_scope_overlap", "inventory": source,
+                    "scopes": [scope_a, scope_b],
+                    "allocations": [
+                        {"scope": item.scope, "resource": item.resource, "cidr": str(item.network)}
+                        for item in (left, right)
+                    ],
+                })
+    return findings
+
+
+def reconcile(expected, observed, connected_scopes=None):
     findings = []
     for scope, resource in sorted(expected.keys() | observed.keys()):
         left, right = expected.get((scope, resource)), observed.get((scope, resource))
@@ -93,16 +137,23 @@ def reconcile(expected, observed):
     # Check both datasets: a clean comparison cannot validate a broken plan.
     findings += topology(expected, "expected")
     findings += topology(observed, "observed")
-    return {
-        "expected_count": len(expected), "observed_count": len(observed),
-        "status": "review" if findings else "clean", "findings": findings,
-    }
+    report = {"expected_count": len(expected), "observed_count": len(observed), "findings": findings}
+    if connected_scopes is not None:
+        known_scopes = {scope for scope, _ in expected.keys() | observed.keys()}
+        pairs = parse_connections(connected_scopes, known_scopes)
+        findings += connected_overlaps(expected, "expected", pairs)
+        findings += connected_overlaps(observed, "observed", pairs)
+        report["connected_scope_pairs"] = [list(pair) for pair in pairs]
+    report["status"] = "review" if findings else "clean"
+    return report
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("expected", type=Path)
     parser.add_argument("observed", type=Path)
+    parser.add_argument("--connected-scopes", type=Path,
+                        help="JSON file of scope pairs intended to share routing.")
     args = parser.parse_args(argv)
     inventories = []
     for path in (args.expected, args.observed):
@@ -111,7 +162,18 @@ def main(argv=None):
         except (OSError, ValueError) as exc:
             print(f"{path}: {exc}", file=sys.stderr)
             return 2
-    report = reconcile(*inventories)
+    if args.connected_scopes is None:
+        report = reconcile(*inventories)
+    else:
+        try:
+            connections = json.loads(args.connected_scopes.read_text(encoding="utf-8"))
+            # A JSON null is malformed when a connection file was requested.
+            if connections is None:
+                raise ValueError("connected scopes must be a JSON array")
+            report = reconcile(*inventories, connected_scopes=connections)
+        except (OSError, ValueError) as exc:
+            print(f"{args.connected_scopes}: {exc}", file=sys.stderr)
+            return 2
     print(json.dumps(report, indent=2))
     return 1 if report["findings"] else 0
 
