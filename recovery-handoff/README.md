@@ -61,3 +61,25 @@ does not silently revert to the basic format.
 These are fictional identifiers and declared consistency checks, not
 authentication, backup integrity verification, or proof that any disaster
 recovery took place.
+
+## Check the approved backup, not just consistent evidence
+
+Even strict mode can accept a mutually consistent backup and restore pair
+that references the wrong source. When the recovery plan specifies a backup
+ID, supply it separately using `--expected-backup-id` with `--strict-run-id`.
+Do not derive the expected value from the evidence under review.
+
+```sh
+python3 recovery-handoff/check.py recovery-handoff/examples/strict-ready.json --as-of 2026-12-21T14:00:00Z --strict-run-id demo-run-a --expected-backup-id demo-backup-a
+python3 recovery-handoff/check.py recovery-handoff/examples/strict-unapproved-backup.json --as-of 2026-12-21T14:00:00Z --strict-run-id demo-run-a --expected-backup-id demo-backup-a
+```
+
+The first exits 0. The second has three passing, internally consistent
+checkpoints but exits 1 at the backup step: `approved_backup_mismatch`.
+The handoff identifies the Backup operator and records the expected and
+observed IDs; restore and smoke checks remain skipped. Omitting
+`--expected-backup-id` retains the prior strict consistency behavior.
+Supplying a blank ID or using this option without strict mode exits 2.
+
+This is a comparison of declared identifiers with an independently supplied
+expectation, not a check of backup contents, signatures, or authenticity.
