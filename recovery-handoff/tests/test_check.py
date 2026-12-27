@@ -184,3 +184,90 @@ class StrictIdentityTests(unittest.TestCase):
                         self.assertIn("Invalid evidence", result.stderr)
                     else:
                         self.assertEqual(json.loads(result.stdout)["mode"], "strict")
+
+
+class ApprovedBackupTests(unittest.TestCase):
+    def report(self, rows, backup_id="demo-backup-a", run_id="demo-run-a"):
+        return evaluate(parse(rows), timestamp(NOW), timedelta(hours=24),
+                        expected_run_id=run_id, expected_backup_id=backup_id)
+
+    def test_approved_backup_and_consistent_evidence_pass(self):
+        report = self.report(identified_evidence())
+        self.assertEqual(report["status"], "ready")
+        self.assertEqual(report["expected_backup_id"], "demo-backup-a")
+
+    def test_consistent_wrong_backup_blocks_at_backup(self):
+        rows = identified_evidence()
+        rows[0]["backup_id"] = rows[1]["backup_id"] = "demo-backup-b"
+        report = self.report(rows)
+        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(report["handoff"]["step"], "backup")
+        self.assertEqual(report["handoff"]["owner"], "Backup operator")
+        self.assertEqual(report["handoff"]["mismatch"], {
+            "reason": "approved_backup_mismatch", "field": "backup_id",
+            "expected": "demo-backup-a", "observed": "demo-backup-b",
+        })
+        self.assertEqual([row["status"] for row in report["checks"]],
+                         ["blocked", "skipped", "skipped"])
+        # Opt-in: legacy strict mode checks consistency only.
+        old = evaluate(parse(rows), timestamp(NOW), timedelta(hours=24),
+                       expected_run_id="demo-run-a")
+        self.assertEqual(old["status"], "ready")
+        self.assertNotIn("expected_backup_id", old)
+
+    def test_approved_backup_does_not_override_restore_mismatch(self):
+        rows = identified_evidence()
+        rows[1]["backup_id"] = "demo-backup-b"
+        result = self.report(rows)
+        self.assertEqual(result["handoff"]["step"], "restore")
+        self.assertEqual(result["handoff"]["reason"], "backup_id_mismatch")
+
+    def test_missing_checkpoint_remains_blocked(self):
+        report = self.report(identified_evidence()[1:])
+        self.assertEqual(report["handoff"]["reason"], "missing_evidence")
+        self.assertEqual(report["handoff"]["step"], "backup")
+
+    def test_malformed_later_row_fails_closed(self):
+        rows = identified_evidence()
+        rows[0]["backup_id"] = "demo-backup-b"
+        del rows[2]["artifact_id"]
+        with self.assertRaises(ValueError):
+            self.report(rows)
+
+    def test_invalid_expected_backup_or_missing_strict_run(self):
+        for bad_id in ("", " padded ", 123):
+            with self.subTest(bad_id=bad_id), self.assertRaises(ValueError):
+                self.report(identified_evidence(), backup_id=bad_id)
+        with self.assertRaises(ValueError):
+            self.report(identified_evidence(), run_id=None)
+
+    def test_freshness_and_reported_failure_take_precedence(self):
+        rows = identified_evidence()
+        rows[0]["backup_id"] = "demo-backup-b"
+        rows[0]["at"] = "2026-12-20T10:00:00Z"
+        self.assertEqual(self.report(rows)["handoff"]["reason"], "stale_backup_verification")
+        rows[0]["result"] = "fail"
+        self.assertEqual(self.report(rows)["handoff"]["reason"], "reported_failure")
+
+    def test_approved_backup_cli_exit_codes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "evidence.json"
+            path.write_text(json.dumps(identified_evidence()), encoding="utf-8")
+            for options, code in [
+                (["--strict-run-id", "demo-run-a", "--expected-backup-id", "demo-backup-a"], 0),
+                (["--strict-run-id", "demo-run-a", "--expected-backup-id", "demo-backup-b"], 1),
+                (["--strict-run-id", "demo-run-a", "--expected-backup-id", ""], 2),
+                (["--expected-backup-id", "demo-backup-a"], 2),
+            ]:
+                with self.subTest(options=options):
+                    result = subprocess.run(
+                        [sys.executable, str(SCRIPT), str(path), "--as-of", NOW, *options],
+                        capture_output=True, text=True)
+                    self.assertEqual(result.returncode, code, result.stderr)
+                    if code == 2:
+                        self.assertEqual(result.stdout, "")
+                        self.assertIn("Invalid evidence or options", result.stderr)
+                    else:
+                        report = json.loads(result.stdout)
+                        self.assertEqual(report["expected_backup_id"], options[-1])
+                        self.assertEqual(report["status"], "ready" if code == 0 else "blocked")
