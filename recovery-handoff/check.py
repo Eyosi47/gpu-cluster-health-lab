@@ -75,10 +75,12 @@ def parse(rows):
     return evidence
 
 
-def identity_mismatch(step, row, evidence, expected_run_id):
+def identity_mismatch(step, row, evidence, expected_run_id, expected_backup_id=None):
     """Return the first declared identity mismatch within an eligible phase."""
     comparisons = [("run_id", expected_run_id, "run_id_mismatch")]
-    if step == "restore":
+    if step == "backup" and expected_backup_id is not None:
+        comparisons.append(("backup_id", expected_backup_id, "approved_backup_mismatch"))
+    elif step == "restore":
         comparisons.append(("backup_id", evidence["backup"].ids["backup_id"], "backup_id_mismatch"))
     elif step == "smoke":
         comparisons.append(("artifact_id", evidence["restore"].ids["artifact_id"], "artifact_id_mismatch"))
@@ -89,13 +91,19 @@ def identity_mismatch(step, row, evidence, expected_run_id):
     return None
 
 
-def evaluate(evidence, as_of, max_backup_age, expected_run_id=None):
+def evaluate(evidence, as_of, max_backup_age, expected_run_id=None, expected_backup_id=None):
     strict = expected_run_id is not None
+    if expected_backup_id is not None:
+        if not strict:
+            raise ValueError("expected backup ID requires strict run ID")
+        require_id(expected_backup_id, "expected backup ID")
     if strict:
         strict_validate(evidence, expected_run_id)
     report = {"as_of": as_of.isoformat(), "status": "ready", "checks": [], "handoff": None}
     if strict:
         report.update(mode="strict", expected_run_id=expected_run_id)
+    if expected_backup_id is not None:
+        report["expected_backup_id"] = expected_backup_id
     previous = None
     for step, owner, action in STEPS:
         row = evidence.get(step)
@@ -119,7 +127,7 @@ def evaluate(evidence, as_of, max_backup_age, expected_run_id=None):
         elif step == "backup" and as_of - row.at > max_backup_age:
             reason = "stale_backup_verification"
         elif strict:
-            mismatch = identity_mismatch(step, row, evidence, expected_run_id)
+            mismatch = identity_mismatch(step, row, evidence, expected_run_id, expected_backup_id)
             if mismatch:
                 reason = mismatch["reason"]
                 action = f"Recheck {mismatch['field']} and collect evidence for the expected recovery context."
@@ -143,6 +151,8 @@ def main(argv=None):
     parser.add_argument("--max-backup-age-hours", type=int, default=24)
     parser.add_argument("--strict-run-id", metavar="RUN_ID",
                         help="Require matching declared run, backup, and artifact identities.")
+    parser.add_argument("--expected-backup-id", metavar="BACKUP_ID",
+                        help="Require the independently approved backup ID in strict mode.")
     args = parser.parse_args(argv)
     try:
         if not 1 <= args.max_backup_age_hours <= 8760:
@@ -150,7 +160,7 @@ def main(argv=None):
         as_of = timestamp(args.as_of)
         rows = json.loads(args.evidence.read_text(encoding="utf-8"))
         report = evaluate(parse(rows), as_of, timedelta(hours=args.max_backup_age_hours),
-                          expected_run_id=args.strict_run_id)
+                          expected_run_id=args.strict_run_id, expected_backup_id=args.expected_backup_id)
     except (OSError, ValueError, OverflowError) as error:
         print(f"Invalid evidence or options: {error}", file=sys.stderr)
         return 2
