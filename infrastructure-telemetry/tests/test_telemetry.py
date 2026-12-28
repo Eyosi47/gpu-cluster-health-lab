@@ -101,3 +101,97 @@ class Tests(unittest.TestCase):
         }
         self.assertEqual(json.loads(bedrock_rank(client, "model", [])), {"priority": ["F0001"]})
         self.assertEqual(client.converse.call_args.kwargs["modelId"], "model")
+
+
+class DeduplicationTests(unittest.TestCase):
+    def test_exact_normalized_replay_with_equivalent_timezone(self):
+        report = analyze([sample(message="not analyzed"),
+                          sample(timestamp="2025-12-31T19:00:00-05:00", message="different raw text")])
+        self.assertEqual((report["accepted"], report["duplicates"], report["quarantined"]), (1, 1, 0))
+        self.assertEqual(report["input_status"], "complete")
+        self.assertEqual(report["findings"][0]["event_count"], 1)
+
+    def test_conflicting_level_is_quarantined_in_both_orders(self):
+        info = sample(service="gateway", level="INFO", code="HEALTH_OK")
+        error = sample(service="gateway", code="DNS_FAILURE")
+        unrelated = sample(id="two", service="api")
+        for rows in ([info, error, unrelated], [error, info, unrelated]):
+            with self.subTest(first=rows[0]["level"]):
+                report = analyze(rows)
+                self.assertEqual(report["input_status"], "degraded")
+                self.assertEqual((report["accepted"], report["duplicates"], report["quarantined"]), (1, 0, 2))
+                self.assertEqual(report["conflicting_keys"], 1)
+                self.assertEqual(report["conflicts"], [{
+                    "record_count": 2, "distinct_versions": 2,
+                    "evidence_ids": ["E0001", "E0002"],
+                }])
+                self.assertEqual([(f["service"], f["code"]) for f in report["findings"]],
+                                 [("api", "DB_TIMEOUT")])
+
+    def test_conflicting_timestamp_or_code(self):
+        for different in (sample(timestamp="2026-01-01T00:01:00Z"), sample(code="HTTP_5XX")):
+            with self.subTest(different=different):
+                result = analyze([sample(), different])
+                self.assertEqual(result["conflicting_keys"], 1)
+                self.assertEqual(result["findings"], [])
+                self.assertEqual(result["quarantined"], 2)
+
+    def test_same_event_id_in_different_services_is_not_a_conflict(self):
+        report = analyze([sample(), sample(service="gateway", code="DNS_FAILURE")])
+        self.assertEqual(report["accepted"], 2)
+        self.assertEqual(report["conflicting_keys"], 0)
+        self.assertEqual(len(report["findings"]), 2)
+
+    def test_counts_partition_input_including_replay_of_conflict(self):
+        first = sample()
+        conflict = sample(level="INFO")
+        other = sample(id="two")
+        report = analyze([first, conflict, first, other, other, None])
+        self.assertEqual((report["accepted"], report["duplicates"], report["rejected"],
+                          report["quarantined"]), (1, 1, 1, 3))
+        self.assertEqual(report["conflicts"][0]["distinct_versions"], 2)
+        self.assertEqual(report["findings"][0]["event_count"], 1)
+
+    def test_conflict_labels_are_bounded_and_raw_ids_not_exposed(self):
+        raw = sample(id="private-id", message="private text")
+        rows = [raw] * 21 + [{**raw, "level": "WARN"}]
+        result = analyze(rows)
+        conflict = result["conflicts"][0]
+        self.assertEqual(conflict["record_count"], 22)
+        self.assertEqual(len(conflict["evidence_ids"]), 20)
+        self.assertNotIn("private-id", json.dumps(result))
+        self.assertNotIn("private text", json.dumps(result))
+
+    def test_model_receives_only_unrelated_valid_findings(self):
+        report = analyze([sample(), sample(level="WARN"),
+                          sample(id="other", code="HTTP_5XX")])
+        model = Mock(return_value='{"priority":["F0001"]}')
+        result = add_model_ranking(report, model)
+        model.assert_called_once_with([{"finding_id": "F0001", "code": "HTTP_5XX",
+                                        "event_count": 1}])
+        self.assertEqual(result["input_status"], "degraded")
+        self.assertEqual(result["model_priority"], ["F0001"])
+        model.reset_mock()
+        empty = add_model_ranking(analyze([sample(), sample(level="WARN")]), model)
+        self.assertEqual(empty["model_status"], "skipped_no_findings")
+        model.assert_not_called()
+
+    def test_adapter_surfaces_degraded_report_and_valid_finding(self):
+        messages = [sample(), sample(level="WARN"), sample(id="two", code="HTTP_5XX")]
+        logs = [{"id": row["id"], "timestamp": 1767225600000, "message": json.dumps(row)}
+                for row in messages]
+        data = gzip.compress(json.dumps({"messageType": "DATA_MESSAGE", "logEvents": logs}).encode())
+        event = {"awslogs": {"data": base64.b64encode(data).decode()}}
+        s3 = Mock()
+        result = handle(event, s3, "demo-bucket")
+        self.assertEqual((result["input_status"], result["quarantined"],
+                          result["conflicting_keys"], result["finding_count"]), ("degraded", 2, 1, 1))
+        stored = json.loads(s3.put_object.call_args.kwargs["Body"])
+        self.assertEqual(stored["input_status"], "degraded")
+        self.assertEqual(stored["findings"][0]["code"], "HTTP_5XX")
+
+    def test_invalid_record_marks_status_degraded(self):
+        report = analyze([None, sample()])
+        self.assertEqual(report["input_status"], "degraded")
+        self.assertEqual(report["quarantined"], 0)
+        self.assertEqual(len(report["findings"]), 1)
