@@ -4,6 +4,10 @@
   "rejected": 1,
   "duplicates": 1,
   "unclassified_errors": 1,
+  "input_status": "degraded",
+  "quarantined": 0,
+  "conflicting_keys": 0,
+  "conflicts": [],
   "findings": [
     {
       "service": "gateway",

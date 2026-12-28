@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "accepted": 1,
+  "rejected": 0,
+  "duplicates": 1,
+  "unclassified_errors": 0,
+  "input_status": "degraded",
+  "quarantined": 2,
+  "conflicting_keys": 1,
+  "conflicts": [
+    {
+      "record_count": 2,
+      "distinct_versions": 2,
+      "evidence_ids": [
+        "E0001",
+        "E0002"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "service": "api",
+      "code": "DB_TIMEOUT",
+      "signal": "Database timeouts",
+      "event_count": 1,
+      "first_seen": "2026-01-01T10:02:00+00:00",
+      "last_seen": "2026-01-01T10:02:00+00:00",
+      "evidence_ids": [
+        "E0003"
+      ],
+      "next_check": "Compare database latency and connection pool saturation.",
+      "finding_id": "F0001"
+    }
+  ]
+}

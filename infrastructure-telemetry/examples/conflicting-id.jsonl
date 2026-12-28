@@ -1,0 +1,4 @@
+{"id":"synthetic-a","timestamp":"2026-01-01T10:00:00Z","service":"gateway","level":"INFO","code":"HEALTH_OK"}
+{"id":"synthetic-a","timestamp":"2026-01-01T10:00:00Z","service":"gateway","level":"ERROR","code":"DNS_FAILURE"}
+{"id":"synthetic-b","timestamp":"2026-01-01T10:02:00Z","service":"api","level":"ERROR","code":"DB_TIMEOUT"}
+{"id":"synthetic-b","timestamp":"2026-01-01T05:02:00-05:00","service":"api","level":"ERROR","code":"DB_TIMEOUT"}
