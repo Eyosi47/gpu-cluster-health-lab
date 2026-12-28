@@ -41,8 +41,9 @@ def normalize(raw):
 
 
 def analyze(records):
-    groups, seen = defaultdict(list), set()
-    rejected = duplicates = accepted = unclassified_errors = 0
+    groups, by_key = defaultdict(list), defaultdict(list)
+    rejected = duplicates = accepted = unclassified_errors = quarantined = 0
+    conflicts = []
     for ordinal, item in enumerate(records, 1):
         if ordinal > MAX_RECORDS:
             raise ValueError(f"input exceeds {MAX_RECORDS} records")
@@ -52,12 +53,23 @@ def analyze(records):
             rejected += 1
             continue
         key = service, event_id
-        if key in seen:
-            duplicates += 1
+        by_key[key].append(((code, level, dt), f"E{ordinal:04d}"))
+
+    # Resolve each identity before contributing any evidence to a finding.
+    # A contradictory row must not be able to win by arriving first.
+    for (service, _), observations in by_key.items():
+        fingerprints = {fingerprint for fingerprint, _ in observations}
+        if len(fingerprints) > 1:
+            quarantined += len(observations)
+            conflicts.append({
+                "record_count": len(observations),
+                "distinct_versions": len(fingerprints),
+                "evidence_ids": [label for _, label in observations][:20],
+            })
             continue
-        seen.add(key)
+        duplicates += len(observations) - 1
         accepted += 1
-        label = f"E{ordinal:04d}"
+        (code, level, dt), label = observations[0]
         if level == "ERROR" and code in CODES:
             groups[(service, code)].append((dt, label))
         elif level == "ERROR":
@@ -85,6 +97,9 @@ def analyze(records):
     return {
         "schema_version": 1, "accepted": accepted, "rejected": rejected,
         "duplicates": duplicates, "unclassified_errors": unclassified_errors,
+        "input_status": "degraded" if rejected or conflicts else "complete",
+        "quarantined": quarantined, "conflicting_keys": len(conflicts),
+        "conflicts": conflicts,
         "findings": findings,
     }
 
