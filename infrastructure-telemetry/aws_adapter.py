@@ -63,7 +63,11 @@ def handle(event, s3, bucket, ranker=None):
     key = f"telemetry-reports/{digest}.json"
     s3.put_object(Bucket=bucket, Key=key, Body=json.dumps(report).encode("utf-8"),
                   ContentType="application/json", ServerSideEncryption="AES256")
-    return {"status": "stored", "key": key, "finding_count": len(report["findings"])}
+    return {
+        "status": "stored", "key": key, "finding_count": len(report["findings"]),
+        "input_status": report["input_status"], "conflicting_keys": report["conflicting_keys"],
+        "quarantined": report["quarantined"],
+    }
 
 
 def handler(event, context):
