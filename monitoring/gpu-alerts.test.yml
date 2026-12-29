@@ -22,6 +22,9 @@ tests:
         alertname: GPUExporterDown
         exp_alerts: []
       - eval_time: 1m
+        alertname: GPUExpectedTargetStatusMissing
+        exp_alerts: []
+      - eval_time: 1m
         alertname: GPUDeviceTelemetryMissing
         exp_alerts: []
       - eval_time: 1m
@@ -81,6 +84,9 @@ tests:
               severity: warning
             exp_annotations:
               summary: "GPU lab exporter scrape is failing"
+      - eval_time: 1m
+        alertname: GPUExpectedTargetStatusMissing
+        exp_alerts: []
       - eval_time: 1m
         alertname: GPUDeviceTelemetryMissing
         exp_alerts: []
@@ -149,3 +155,185 @@ tests:
               severity: warning
             exp_annotations:
               summary: "Expected GPU 0 is missing XID telemetry"
+
+  - name: startup with no scrapes
+    interval: 5s
+    input_series: []
+    alert_rule_test:
+      - eval_time: 10s
+        alertname: GPUExpectedTargetStatusMissing
+        exp_alerts: []
+      - eval_time: 15s
+        alertname: GPUExpectedTargetStatusMissing
+        exp_alerts:
+          - exp_labels:
+              job: gpu_lab
+              instance: "127.0.0.1:9400"
+              severity: warning
+            exp_annotations:
+              summary: "Expected GPU lab target has no recent scrape status"
+      - eval_time: 1m
+        alertname: GPUExporterDown
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: GPUDeviceTelemetryMissing
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: GPUDeviceXID
+        exp_alerts: []
+
+  - name: different healthy target does not cover expected target
+    interval: 5s
+    input_series:
+      - series: 'up{job="gpu_lab",instance="127.0.0.1:9500"}'
+        values: '1+0x12'
+    alert_rule_test:
+      - eval_time: 15s
+        alertname: GPUExpectedTargetStatusMissing
+        exp_alerts:
+          - exp_labels:
+              job: gpu_lab
+              instance: "127.0.0.1:9400"
+              severity: warning
+            exp_annotations:
+              summary: "Expected GPU lab target has no recent scrape status"
+      - eval_time: 1m
+        alertname: GPUExporterDown
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: GPUDeviceTelemetryMissing
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: GPUDeviceXID
+        exp_alerts: []
+
+  - name: expected target disappears with stale marker then returns
+    interval: 5s
+    input_series:
+      - series: 'up{job="gpu_lab",instance="127.0.0.1:9400"}'
+        values: '1+0x2 stale _ _ _ _ _ _ _ _ 1+0x2'
+      - series: 'DCGM_FI_DEV_XID_ERRORS{job="gpu_lab",instance="127.0.0.1:9400",Hostname="demo-worker",gpu="0"}'
+        values: '0+0x2 stale _ _ _ _ _ _ _ _ 0+0x2'
+      - series: 'DCGM_FI_DEV_XID_ERRORS{job="gpu_lab",instance="127.0.0.1:9400",Hostname="demo-worker",gpu="1"}'
+        values: '0+0x2 stale _ _ _ _ _ _ _ _ 0+0x2'
+    alert_rule_test:
+      - eval_time: 50s
+        alertname: GPUExpectedTargetStatusMissing
+        exp_alerts: []
+      - eval_time: 55s
+        alertname: GPUExpectedTargetStatusMissing
+        exp_alerts:
+          - exp_labels:
+              job: gpu_lab
+              instance: "127.0.0.1:9400"
+              severity: warning
+            exp_annotations:
+              summary: "Expected GPU lab target has no recent scrape status"
+      - eval_time: 55s
+        alertname: GPUExporterDown
+        exp_alerts: []
+      - eval_time: 55s
+        alertname: GPUDeviceTelemetryMissing
+        exp_alerts: []
+      - eval_time: 55s
+        alertname: GPUDeviceXID
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: GPUExpectedTargetStatusMissing
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: GPUExporterDown
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: GPUDeviceTelemetryMissing
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: GPUDeviceXID
+        exp_alerts: []
+
+  - name: aged zero without stale marker stops down alert before absence alert
+    interval: 5s
+    input_series:
+      - series: 'up{job="gpu_lab",instance="127.0.0.1:9400"}'
+        values: '0+0x3 _ _ _ _ _ _ _ _ _ _ _ _ _'
+    alert_rule_test:
+      - eval_time: 15s
+        alertname: GPUExporterDown
+        exp_alerts:
+          - exp_labels:
+              job: gpu_lab
+              instance: "127.0.0.1:9400"
+              severity: warning
+            exp_annotations:
+              summary: "GPU lab exporter scrape is failing"
+      - eval_time: 40s
+        alertname: GPUExporterDown
+        exp_alerts:
+          - exp_labels:
+              job: gpu_lab
+              instance: "127.0.0.1:9400"
+              severity: warning
+            exp_annotations:
+              summary: "GPU lab exporter scrape is failing"
+      - eval_time: 45s
+        alertname: GPUExporterDown
+        exp_alerts: []
+      - eval_time: 55s
+        alertname: GPUExpectedTargetStatusMissing
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: GPUExpectedTargetStatusMissing
+        exp_alerts:
+          - exp_labels:
+              job: gpu_lab
+              instance: "127.0.0.1:9400"
+              severity: warning
+            exp_annotations:
+              summary: "Expected GPU lab target has no recent scrape status"
+      - eval_time: 1m
+        alertname: GPUExporterDown
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: GPUDeviceTelemetryMissing
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: GPUDeviceXID
+        exp_alerts: []
+
+  - name: aged one without stale marker cannot support device alerts
+    interval: 5s
+    input_series:
+      - series: 'up{job="gpu_lab",instance="127.0.0.1:9400"}'
+        values: '1 _ _ _ _ _ _ _ _ _ _ _ _'
+      - series: 'DCGM_FI_DEV_XID_ERRORS{job="gpu_lab",instance="127.0.0.1:9400",Hostname="demo-worker",gpu="0"}'
+        values: '0 _ _ _ _ _ _ _ _ 31+0x3'
+      - series: 'DCGM_FI_DEV_XID_ERRORS{job="gpu_lab",instance="127.0.0.1:9400",Hostname="demo-worker",gpu="1"}'
+        values: '0 _ _ _ _ _ _ _ _ _ _ _ _'
+    alert_rule_test:
+      - eval_time: 40s
+        alertname: GPUExpectedTargetStatusMissing
+        exp_alerts: []
+      - eval_time: 45s
+        alertname: GPUExpectedTargetStatusMissing
+        exp_alerts:
+          - exp_labels:
+              job: gpu_lab
+              instance: "127.0.0.1:9400"
+              severity: warning
+            exp_annotations:
+              summary: "Expected GPU lab target has no recent scrape status"
+      - eval_time: 45s
+        alertname: GPUExporterDown
+        exp_alerts: []
+      - eval_time: 45s
+        alertname: GPUDeviceTelemetryMissing
+        exp_alerts: []
+      - eval_time: 45s
+        alertname: GPUDeviceXID
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: GPUDeviceTelemetryMissing
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: GPUDeviceXID
+        exp_alerts: []
