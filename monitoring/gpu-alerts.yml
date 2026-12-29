@@ -20,12 +20,24 @@ groups:
           gpu: "1"
 
       - alert: GPUExporterDown
-        expr: up{job="gpu_lab",instance="127.0.0.1:9400"} == 0
+        expr: |
+          (up{job="gpu_lab",instance="127.0.0.1:9400"} == 0)
+          and on (job, instance)
+            (time() - timestamp(up{job="gpu_lab",instance="127.0.0.1:9400"}) < 30)
         for: 15s
         labels:
           severity: warning
         annotations:
           summary: "GPU lab exporter scrape is failing"
+
+      # A missing status is distinct from an observed failing scrape.
+      - alert: GPUExpectedTargetStatusMissing
+        expr: absent_over_time(up{job="gpu_lab",instance="127.0.0.1:9400"}[30s])
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Expected GPU lab target has no recent scrape status"
 
       - alert: GPUDeviceTelemetryMissing
         expr: |
@@ -34,7 +46,9 @@ groups:
             unless on (job, instance, Hostname, gpu)
               present_over_time(DCGM_FI_DEV_XID_ERRORS{job="gpu_lab"}[30s])
           )
-          and on (job, instance) (up{job="gpu_lab"} == 1)
+          and on (job, instance) (up{job="gpu_lab",instance="127.0.0.1:9400"} == 1)
+          and on (job, instance)
+            (time() - timestamp(up{job="gpu_lab",instance="127.0.0.1:9400"}) < 30)
         for: 15s
         labels:
           severity: warning
@@ -49,7 +63,9 @@ groups:
               (time() - timestamp(DCGM_FI_DEV_XID_ERRORS{job="gpu_lab"}) < 15)
           )
           and on (job, instance, Hostname, gpu) gpu_lab_expected_device
-          and on (job, instance) (up{job="gpu_lab"} == 1)
+          and on (job, instance) (up{job="gpu_lab",instance="127.0.0.1:9400"} == 1)
+          and on (job, instance)
+            (time() - timestamp(up{job="gpu_lab",instance="127.0.0.1:9400"}) < 30)
         labels:
           severity: warning
         annotations:
