@@ -76,13 +76,14 @@ python3 dcgm_exporter.py fixtures/dcgm/partial.json
 ```
 
 Leave Prometheus running. Its [Alerts page](http://127.0.0.1:9090/alerts)
-shows the three independent conditions:
+shows four distinct conditions:
 
 | Alert | Condition |
 | --- | --- |
-| GPUExporterDown | Target reports failed scrapes for 15 seconds. |
-| GPUDeviceXID | Expected device has a nonzero XID sample less than 15 seconds old, and target is up. |
-| GPUDeviceTelemetryMissing | Expected device has no XID samples in the last 30 seconds while target is up, continuously for 15 seconds. |
+| GPUExporterDown | Recent target status is 0 continuously for 15 seconds. |
+| GPUExpectedTargetStatusMissing | No scrape-status samples for the fixed target in the last 30 seconds, continuously for 15 seconds. |
+| GPUDeviceXID | Expected device has a nonzero XID sample less than 15 seconds old, and recent target status is 1. |
+| GPUDeviceTelemetryMissing | Expected device has no XID samples in the last 30 seconds while recent target status is 1, continuously for 15 seconds. |
 
 After the previous GPU 0 sample ages out of the 30-second window and the
 15-second pending period elapses (allow roughly 45–50 seconds after the last
@@ -92,10 +93,36 @@ the missing condition can become active after 15 seconds of healthy scrapes.
 Restart the normal fixture to clear the missing-data alert.
 
 A failed scrape suppresses device alerts, even when an old XID is in storage.
-If the `up` series itself is absent, investigate Prometheus target and data
-source configuration separately; the down alert requires an observed
-`up == 0`. The inventory labels in `gpu-alerts.yml` are fixed to this local
-demo, and must be updated if the expected device set or target changes.
+The exporter-down and device rules require a status sample less than 30
+seconds old. This prevents an old value retained without a stale marker
+from being treated as current when the expected target loses scrape status.
+The inventory labels in `gpu-alerts.yml` are fixed to this local demo, and
+must be updated if the expected device set or target changes.
+
+## Detect a missing scrape target
+
+A failing exporter produces fresh `up == 0` samples. A removed target or
+interrupted scrape series may instead produce no recent `up` at all. The
+new rule checks for absence over 30 seconds, then waits 15 seconds.
+With no samples since startup it can fire after 15 seconds; with prior
+samples, allow roughly 45–50 seconds from the last sample. An aged value
+ceases to satisfy the freshness gate after 30 seconds, before the
+missing-status pending period elapses. Scrape-status absence is not a
+diagnosis of the cause.
+
+For a local-only reproduction, stop any earlier lab Prometheus and Grafana
+processes to free their ports. Keep the normal exporter running and start a
+**separate test Prometheus** with a copy of
+`monitoring/prometheus.yml` and `gpu-alerts.yml` in the same temporary
+directory. Keep the rules, globals, and data directory unchanged. Once the
+target reports up, replace only the `scrape_configs` section of the copied
+configuration with `scrape_configs: []`, then reload that test process
+(e.g. SIGHUP to its own PID). The expected-target status alert should fire
+while exporter-down and device alerts remain quiet. Restore the copied
+configuration and reload; fresh status should clear the absence alert.
+Never remove targets from a real monitoring configuration for this demo.
+The alert works only while Prometheus itself is evaluating rules; an
+unavailable Prometheus needs an independent external health check.
 
 Run the deterministic rules test from the repository root:
 
@@ -104,17 +131,21 @@ promtool check config monitoring/prometheus.yml
 promtool test rules monitoring/gpu-alerts.test.yml
 ```
 
-The tests cover healthy scrapes, fresh XID, exporter outage, partial recovery,
-and old samples without a stale marker. They verify alert logic, not GPU
+The ten rule-test scenarios cover healthy scrapes, fresh XID, exporter outage,
+partial recovery, aged XID, startup without scrapes, a different target
+reporting, target removal and recovery, and aged zero/one status without
+stale markers. They verify alert logic, not GPU
 hardware or workload readiness. Alerts are visible in Prometheus; no
 Alertmanager or external paging service is configured.
 
 ## What to check first
 
-- **Down or no scrape status:** Check [Prometheus Targets](http://127.0.0.1:9090/targets)
+- **Down:** Check [Prometheus Targets](http://127.0.0.1:9090/targets)
   for the last error and verify that the exporter responds at
-  `http://127.0.0.1:9400/metrics`. If `up` is absent, check data source health,
-  the job name, and whether this instance loaded the configuration.
+  `http://127.0.0.1:9400/metrics`.
+- **Missing scrape status:** Verify Prometheus is alive, the expected target
+  and job labels match, and the intended scrape configuration is loaded.
+  Another target reporting up does not establish this target is healthy.
 - **Up with a nonzero XID:** Identify the GPU label and compare its utilization
   with the other device. An XID is a code, not an error count. In a real
   incident you would next correlate timestamps with GPU and workload logs
@@ -139,5 +170,12 @@ zero XID, the partial fixture triggered only the GPU 0 missing-data alert,
 and restarting the normal fixture cleared it. All five rule-test scenarios
 and 52 Python repository tests passed for this extension.
 
-References: [Prometheus query API](https://prometheus.io/docs/prometheus/latest/querying/api/)
-and [Grafana provisioning](https://grafana.com/docs/grafana/latest/administration/provisioning/).
+The missing-target extension was verified with Prometheus/promtool 3.5.3
+using a separate temporary configuration and localhost exporter. Normal
+scrapes reported up; after removing the expected target only the
+missing-status alert fired; restoring the target cleared it. All ten rule
+scenarios and 76 Python repository tests passed. No external paging,
+Grafana changes, or GPU hardware were involved in this extension.
+
+References: [Prometheus query API](https://prometheus.io/docs/prometheus/latest/querying/api/),
+[Prometheus absent_over_time](https://prometheus.io/docs/prometheus/latest/querying/functions/#absent_over_time) and [Grafana provisioning](https://grafana.com/docs/grafana/latest/administration/provisioning/).
