@@ -6,11 +6,45 @@ These small, tested labs use synthetic data. No cloud deployment or GPU hardware
 
 | Demo | What it demonstrates |
 | --- | --- |
-| [GPU incident runbook](monitoring/README.md) | Separate a device error, exporter outage, and partial telemetry loss. |
-| [Network inventory lab](network-ipam/README.md) | Detect changed CIDRs and overlapping allocations. |
-| [Recovery handoff checker](recovery-handoff/README.md) | Block on missing or stale evidence and identify the next owner. |
-| [Infrastructure telemetry](infrastructure-telemetry/README.md) | Group repeated events into evidence-linked incident findings. |
-| [Security group policy review](https://github.com/Eyosi47/cloud-security-lab/tree/main/security-group-review) | Review fictional ingress rules for unrestricted sensitive access. |
+| [GPU incident runbook](monitoring/README.md) | Distinguish device errors, failed scrapes, partial telemetry loss, and missing scrape status. |
+| [Network inventory lab](network-ipam/README.md) | Detect changed CIDRs and conflicts across connected network scopes. |
+| [Recovery handoff checker](recovery-handoff/README.md) | Block on missing, stale, or mismatched recovery evidence. |
+| [Infrastructure telemetry](infrastructure-telemetry/README.md) | Group repeated events and quarantine contradictory log identities. |
+| [Security group policy review](https://github.com/Eyosi47/cloud-security-lab/tree/main/security-group-review) | Compare fictional ingress snapshots for newly unrestricted sensitive access. |
+
+## Verify the existing labs
+
+Run from the repository root with Python 3.10+:
+
+```sh
+python3 verify.py --python-only
+```
+
+This runs the GPU, infrastructure telemetry, network IPAM, and recovery
+handoff suites in separate discovery processes. To include monitoring rule
+validation, install [Prometheus 3.5.3](https://github.com/prometheus/prometheus/releases/tag/v3.5.3)
+for your platform and add its `promtool` executable to PATH, or give the
+path explicitly:
+
+```sh
+python3 verify.py
+python3 verify.py --promtool /path/to/promtool
+```
+
+Full verification requires the pinned promtool version and runs all four
+Python suites, Prometheus config validation, and the ten alert-rule scenarios.
+Missing or incompatible tools fail explicitly; only `--python-only` skips
+Prometheus. The runner stops on the first failed check and returns a nonzero
+exit status. Exit 0 means the selected checks passed, 1 means a check
+failed, and 2 means an invalid option or execution/setup failure. No
+credentials, live cloud services, GPU hardware, or running Prometheus
+server are needed; the exporter tests use localhost. The script works
+from any directory when invoked using its path.
+
+This is repeatable local verification; it does not claim a hosted CI result
+or live GPU performance.
+
+## Kubernetes GPU node readiness
 
 
 A Python 3.10+ CLI that checks a saved Kubernetes NodeList for GPU node readiness. No dependencies, credentials, live cluster, or GPU hardware are needed for this demo.
@@ -61,7 +95,7 @@ If you already have Prometheus running natively on the same machine, use the inc
 
 The Python tests verify actual HTTP responses and a refused connection after stopping the exporter. The Prometheus config is optional; a running Prometheus server is not required for the Python tests. All metrics are synthetic. See [Prometheus job and scrape health](https://prometheus.io/docs/concepts/jobs_instances/).
 
-The [Grafana dashboard and troubleshooting runbook](monitoring/README.md) walk through normal, device-error, exporter-outage, and partial-telemetry states with native Prometheus and Grafana.
+The [Grafana dashboard and troubleshooting runbook](monitoring/README.md) walk through normal, device-error, exporter-outage, and partial-telemetry states with native Prometheus and Grafana. A separate [missing-target scenario](monitoring/README.md#detect-a-missing-scrape-target) distinguishes no recent scrape status from a failed scrape.
 
 ## Engineering portfolio
 
