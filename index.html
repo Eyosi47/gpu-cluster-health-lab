@@ -109,29 +109,39 @@ details p{margin:.55rem 0 0}
 <p>Rebuilt a nine-node IBM Cloud Kubernetes recovery environment and verified Management, Gateway, Analytics, and Portal after recovery. The checks covered service discovery and connectivity as well as the health of PostgreSQL and OpenSearch.</p>
 <ul class="stack"><li>Python</li><li>Kubernetes</li><li>Terraform</li><li>Argo CD</li><li>IBM Cloud</li></ul>
 <details><summary>What I validated</summary><p>Node readiness alone wasn’t enough. I checked whether services could resolve and reach one another, compared infrastructure logs and service metrics, and documented which checks to rerun after a rebuild.</p></details>
-<p><a href="https://github.com/Eyosi47/gpu-cluster-health-lab/tree/main/recovery-handoff">Separate synthetic recovery demo ↗</a></p>
+<p><a href="https://github.com/Eyosi47/gpu-cluster-health-lab/tree/main/recovery-handoff">Separate synthetic recovery demo ↗</a> · <a href="https://github.com/Eyosi47/gpu-cluster-health-lab/tree/main/recovery-handoff#check-the-approved-backup-not-just-consistent-evidence">Check the approved backup ↗</a></p>
 </article>
 <article class="card"><p class="tag">Public demo · Tested with synthetic data</p>
 <h3>GPU Cluster Health Lab</h3>
 <p>A Python CLI demonstrates a case where a Kubernetes node says it’s Ready and advertises a GPU, but reports zero allocatable GPUs. The demo runs without GPU hardware and distinguishes a readiness signal from actual hardware testing.</p>
 <p><a href="https://github.com/Eyosi47/gpu-cluster-health-lab/blob/main/gpu_health.py">Inspect the NodeList CLI ↗</a></p>
-<p>A synthetic Prometheus/Grafana demo distinguishes a device XID, exporter downtime, and missing telemetry from one expected GPU even when scrapes succeed.</p>
+<p>A synthetic Prometheus/Grafana demo distinguishes a GPU error, missing data from one expected GPU, a failed scrape, and a missing scrape target. Restored monitoring is not proof of workload readiness.</p>
 <p><a href="https://github.com/Eyosi47/gpu-cluster-health-lab/blob/main/monitoring/README.md#walk-through-four-states">Walk through the monitoring incident ↗</a></p>
+<p><a href="https://github.com/Eyosi47/gpu-cluster-health-lab/blob/main/monitoring/README.md#detect-a-missing-scrape-target">Inspect the missing-target alert ↗</a></p>
 <ul class="stack"><li>Python</li><li>Kubernetes</li><li>Unit tests</li></ul></article>
 <article class="card"><p class="tag">Personal project · Networking</p>
 <h3>Linux network diagnostics</h3>
 <p>Used Python and Bash to collect logs and check DNS, TCP/IP connectivity, and service reachability on Ubuntu. Documented the troubleshooting sequence so a fix could be checked against the symptom that triggered it.</p>
 <ul class="stack"><li>Linux</li><li>Python</li><li>Bash</li><li>DNS</li></ul><p><a href="https://github.com/Eyosi47/gpu-cluster-health-lab/blob/main/network-ipam/README.md">Run the offline CIDR inventory lab ↗</a></p>
+<p><a href="https://github.com/Eyosi47/gpu-cluster-health-lab/tree/main/network-ipam#check-overlaps-before-connecting-routing-scopes">Check proposed network connections ↗</a></p>
 </article>
 <article class="card"><p class="tag">Personal project · Observability</p>
-<h3>Prometheus &amp; Grafana monitoring</h3>
-<p>Built dashboards for host availability, network utilization, and service health. Used time-series metrics and system events together to investigate performance degradation.</p>
-<ul class="stack"><li>Prometheus</li><li>Grafana</li><li>Linux</li></ul></article>
+<h3>Monitoring verification &amp; troubleshooting</h3>
+<p>Reproduce the synthetic alert scenarios and run the existing GPU, telemetry, IP inventory, and recovery suites using one local command. The checks validate alert logic and offline code, not live hardware or hosted CI.</p>
+<p><a href="https://github.com/Eyosi47/gpu-cluster-health-lab/blob/main/monitoring/README.md#read-the-signals-first">Compare the alert signals ↗</a></p>
+<p><a href="https://github.com/Eyosi47/gpu-cluster-health-lab#verify-the-existing-labs">Run all local verification checks ↗</a></p>
+<ul class="stack"><li>Prometheus</li><li>Grafana</li><li>Python</li><li>Unit tests</li></ul></article>
 <article class="card"><p class="tag">Personal project · Cloud automation</p>
 <h3>Infrastructure telemetry analysis</h3>
-<p>Built a Python workflow that groups infrastructure errors into a structured incident report. The demo uses synthetic data and runs without AWS credentials; the optional AWS integration was tested with mocks.</p>
+<p>Built a Python workflow that groups infrastructure errors into a structured incident report. It isolates contradictory event identities without losing unrelated findings. The demo uses synthetic data and runs without AWS credentials; the optional AWS integration was tested with mocks.</p>
 <p><a href="https://github.com/Eyosi47/gpu-cluster-health-lab/tree/main/infrastructure-telemetry#run-the-demo">Run the demo ↗</a> · <a href="https://github.com/Eyosi47/gpu-cluster-health-lab/blob/main/infrastructure-telemetry/examples/demo-report.json">View sample report ↗</a></p>
+<p><a href="https://github.com/Eyosi47/gpu-cluster-health-lab/tree/main/infrastructure-telemetry#when-event-identities-disagree">Inspect conflicting-event handling ↗</a></p>
 <ul class="stack"><li>Python</li><li>Amazon Bedrock</li><li>Lambda</li><li>CloudWatch</li><li>S3</li></ul></article>
+<article class="card"><p class="tag">Public demo · Defensive cloud security</p>
+<h3>Security group change review</h3>
+<p>An offline Python review compares fictional AWS-shaped ingress snapshots. It distinguishes a newly unrestricted sensitive port from duplicate rules or harmless reordering. No cloud API calls, live scanning, or deployment are needed.</p>
+<p><a href="https://github.com/Eyosi47/cloud-security-lab/tree/main/security-group-review#review-a-proposed-change">Review a proposed ingress change ↗</a></p>
+<ul class="stack"><li>Python</li><li>AWS security groups</li><li>IPv4 / IPv6</li></ul></article>
 </div></div></section>
 <section class="content" id="experience"><div class="wrap">
 <p class="eyebrow">02 / Experience</p><h2>Where I’ve worked</h2>
