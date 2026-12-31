@@ -4,6 +4,29 @@ The lab replays fixed GPU snapshots. The exporter, Prometheus and Grafana
 actually run; the GPU data, node and fault are simulated. This does not
 measure GPU performance or diagnose a hardware failure.
 
+## Read the signals first
+
+The same quiet GPU chart can have different explanations. The rules distinguish
+these conditions for the fixed synthetic target before suggesting a next check.
+
+| Observed signal | Alert | What to investigate next |
+| --- | --- | --- |
+| Recent `up = 1`, fresh nonzero XID on an expected GPU | GPUDeviceXID | Verify device/workload evidence; do not infer a root cause from the code alone. |
+| Recent `up = 1`, no XID samples for one expected GPU in 30s | GPUDeviceTelemetryMissing | Compare exporter inventory with the expected device set. |
+| Recent `up = 0` | GPUExporterDown | Inspect the failed scrape and exporter reachability. |
+| No `up` sample for the expected target in 30s | GPUExpectedTargetStatusMissing | Check target configuration and whether Prometheus is still evaluating. |
+
+The missing-device, failed-scrape, and missing-status alerts have a 15-second
+pending period; XID is immediate once its sample is fresh (less than 15s).
+Restoring the scrape alone does not prove the GPU can run a workload. In a
+real environment, confirm fresh device telemetry and a known-good workload
+before declaring recovery. All values in this lab are synthetic.
+
+[Walk through the four original states](#walk-through-four-states), then
+[remove and restore the scrape target](#detect-a-missing-scrape-target).
+The [one-command verification guide](../README.md#verify-the-existing-labs)
+runs the Python suites and Prometheus rule checks locally without hardware.
+
 ## Start the stack
 
 Use Python 3.10+, native Prometheus (with `promtool`), and a native Grafana
