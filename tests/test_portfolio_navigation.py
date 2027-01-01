@@ -85,6 +85,7 @@ class PortfolioNavigationTests(unittest.TestCase):
             REPO_URL + "/blob/main/monitoring/README.md#detect-a-missing-scrape-target",
             REPO_URL + "/blob/main/monitoring/README.md#read-the-signals-first",
             REPO_URL + "/tree/main/network-ipam#check-overlaps-before-connecting-routing-scopes",
+            REPO_URL + "/tree/main/network-ipam#validate-transit-route-intent",
             REPO_URL + "/tree/main/recovery-handoff#check-the-approved-backup-not-just-consistent-evidence",
             REPO_URL + "/tree/main/infrastructure-telemetry#when-event-identities-disagree",
             "https://github.com/Eyosi47/cloud-security-lab/tree/main/security-group-review#review-a-proposed-change",

@@ -7,7 +7,7 @@ These small, tested labs use synthetic data. No cloud deployment or GPU hardware
 | Demo | What it demonstrates |
 | --- | --- |
 | [GPU incident runbook](monitoring/README.md) | Distinguish device errors, failed scrapes, partial telemetry loss, and missing scrape status. |
-| [Network inventory lab](network-ipam/README.md) | Detect changed CIDRs and conflicts across connected network scopes. |
+| [Network inventory lab](network-ipam/README.md) | Detect CIDR conflicts and validate bidirectional transit route intent. |
 | [Recovery handoff checker](recovery-handoff/README.md) | Block on missing, stale, or mismatched recovery evidence. |
 | [Infrastructure telemetry](infrastructure-telemetry/README.md) | Group repeated events and quarantine contradictory log identities. |
 | [Security group policy review](https://github.com/Eyosi47/cloud-security-lab/tree/main/security-group-review) | Compare fictional ingress snapshots for newly unrestricted sensitive access. |
@@ -107,6 +107,6 @@ The [portfolio website source](index.html) is on `main`. Open `index.html` in a 
 
 ## Related portfolio lab
 
-- [Network IP inventory reconciliation](network-ipam/README.md): offline CIDR drift and overlap checks.
+- [Network IP inventory reconciliation](network-ipam/README.md): offline CIDR drift, overlap checks, and [transit route intent](network-ipam/README.md#validate-transit-route-intent).
 
 - [Recovery handoff checker](recovery-handoff/README.md): offline recovery evidence gates and next-owner reporting.
