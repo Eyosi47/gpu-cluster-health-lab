@@ -1,0 +1,79 @@
+{
+  "attachments": [
+    {
+      "id": "app",
+      "route_table": "app-table",
+      "cidrs": [
+        "10.10.0.0/16"
+      ]
+    },
+    {
+      "id": "shared",
+      "route_table": "shared-table",
+      "cidrs": [
+        "10.20.0.0/16"
+      ]
+    },
+    {
+      "id": "sandbox",
+      "route_table": "isolated-table",
+      "cidrs": [
+        "10.30.0.0/16"
+      ]
+    }
+  ],
+  "route_tables": [
+    {
+      "id": "app-table",
+      "routes": [
+        {
+          "cidr": "10.20.0.0/16",
+          "target": "shared"
+        },
+        {
+          "cidr": "10.30.0.0/16",
+          "target": "sandbox"
+        }
+      ]
+    },
+    {
+      "id": "shared-table",
+      "routes": []
+    },
+    {
+      "id": "isolated-table",
+      "routes": [
+        {
+          "cidr": "10.10.0.0/16",
+          "target": "app"
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "app-to-shared",
+      "source": "app",
+      "source_ip": "10.10.1.10",
+      "destination": "shared",
+      "destination_ip": "10.20.1.10",
+      "expected": "allow"
+    },
+    {
+      "name": "app-to-sandbox",
+      "source": "app",
+      "source_ip": "10.10.1.10",
+      "destination": "sandbox",
+      "destination_ip": "10.30.1.10",
+      "expected": "deny"
+    },
+    {
+      "name": "shared-to-sandbox",
+      "source": "shared",
+      "source_ip": "10.20.1.10",
+      "destination": "sandbox",
+      "destination_ip": "10.30.1.10",
+      "expected": "deny"
+    }
+  ]
+}

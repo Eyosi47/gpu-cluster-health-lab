@@ -64,3 +64,52 @@ listed pairs are compared; there is no inference that A–B and B–C provide
 A–C reachability. This checker does not model route propagation, NAT,
 route tables, or packet flow. Compare its warnings with the approved network
 design before changing connectivity.
+
+## Validate transit route intent
+
+Once inventory conflicts are resolved, a separate offline checker evaluates
+synthetic, explicit transit route tables. The example has three fictional
+attachments: app, shared services, and isolated sandbox. Each is associated
+with exactly one table. App and shared should have direct routes in both
+directions; sandbox should have neither. These are routing-intent checks
+for specific endpoint pairs, not live connectivity tests.
+
+```sh
+python3 network-ipam/route_intent.py network-ipam/examples/transit-intent.json
+python3 network-ipam/route_intent.py network-ipam/examples/transit-drift.json
+```
+
+The first exits 0, with three passing checks. The drift example exits 1:
+app to shared loses its return route, and app to sandbox gains unintended
+bidirectional routes. Shared to sandbox remains isolated. Each direction
+reports the ingress attachment's associated table, longest matching prefix,
+next attachment (or blackhole), and outcome.
+
+The JSON document has three arrays:
+
+| Array | Required fields |
+| --- | --- |
+| `attachments` | `id`, `route_table`, `cidrs` (nonoverlapping IPv4/IPv6 networks) |
+| `route_tables` | `id`, `routes` (each with `cidr` and `target`, either an attachment ID or `blackhole`) |
+| `checks` | `name`, `source`, `source_ip`, `destination`, `destination_ip`, `expected` (allow or deny) |
+
+Require distinct known endpoint attachments and addresses inside their
+declared CIDRs. Compare each IP family separately using longest-prefix
+match. Equal prefixes in one table are invalid in this simplified static
+model; more-specific blackhole routes take precedence over broader routes.
+The forward lookup uses the sender's table; the reverse lookup uses the
+receiver's associated table. Allow requires a direct route to the intended
+attachment in both directions. Deny requires no route or a blackhole in
+both directions. One direct route and one blocked lookup is asymmetric,
+and a route to another attachment is misdirected; neither can pass either
+expectation. Invalid input exits 2 without a partial report.
+
+This is a small **transit route-table model**, inspired by AWS Transit
+Gateway's attachment associations and static routing. It assumes packets
+arrive at the gateway and does not simulate VPC subnet routes, BGP,
+propagation, NAT, inspection chains, firewall rules, availability zones,
+DNS, or service health. A passing endpoint pair does not establish
+reachability or cover every address in a CIDR. No AWS API or Terraform
+execution is needed.
+
+Reference: [How AWS Transit Gateway works](https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html).
