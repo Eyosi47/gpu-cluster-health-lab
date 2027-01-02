@@ -8,7 +8,8 @@ import unittest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "route_intent.py"
 sys.path.insert(0, str(SCRIPT.parent))
-from route_intent import evaluate
+from route_intent import evaluate, lookup, parse
+from ipaddress import ip_network
 
 
 def snapshot():
@@ -126,3 +127,112 @@ class RouteIntentTests(unittest.TestCase):
                     self.assertIn("Invalid route intent", result.stderr)
                 else:
                     self.assertIn("checks", json.loads(result.stdout))
+
+
+def range_snapshot():
+    data = snapshot()
+    data["range_checks"] = [
+        {"name": "whole-app-shared", "source": "app", "source_cidr": "10.10.0.0/16",
+         "destination": "shared", "destination_cidr": "10.20.0.0/16", "expected": "allow"},
+        {"name": "whole-app-sandbox", "source": "app", "source_cidr": "10.10.0.0/16",
+         "destination": "sandbox", "destination_cidr": "10.30.0.0/16", "expected": "deny"},
+    ]
+    return data
+
+
+class RangeIntentTests(unittest.TestCase):
+    def test_clean_ranges_and_point_compatibility(self):
+        legacy = evaluate(snapshot())
+        self.assertNotIn("range_checks", legacy)
+        report = evaluate(range_snapshot())
+        self.assertEqual(report["checks"], legacy["checks"])
+        self.assertEqual((report["status"], report["passed"]), ("pass", 4))
+        self.assertEqual(len(report["range_checks"][0]["forward"]), 1)
+
+    def test_narrow_blackhole_missed_by_point_check(self):
+        data = range_snapshot()
+        data["route_tables"][0]["routes"].append({"cidr": "10.20.99.0/24", "target": "blackhole"})
+        report = evaluate(data)
+        self.assertTrue(report["checks"][0]["passed"])
+        check = report["range_checks"][0]
+        self.assertFalse(check["passed"])
+        failed = [r for r in check["forward"] if not r["passed"]]
+        self.assertEqual(len(failed), 1)
+        self.assertEqual((failed[0]["first_ip"], failed[0]["last_ip"], failed[0]["matched_prefix"]),
+                         ("10.20.99.0", "10.20.99.255", "10.20.99.0/24"))
+        self.assertTrue(all(r["passed"] for r in check["reverse"]))
+
+    def test_return_path_gap_and_misdirection(self):
+        data = range_snapshot()
+        data["route_tables"][1]["routes"][0]["cidr"] = "10.10.0.0/17"
+        data["route_tables"][1]["routes"].append({"cidr": "10.10.200.0/24", "target": "sandbox"})
+        check = evaluate(data)["range_checks"][0]
+        self.assertFalse(check["passed"])
+        self.assertTrue(all(r["passed"] for r in check["forward"]))
+        self.assertEqual({r["outcome"] for r in check["reverse"] if not r["passed"]},
+                         {"no_route", "wrong_attachment"})
+
+    def test_ipv6_single_address_leak_inside_denied_range(self):
+        data = snapshot()
+        data["checks"] = []
+        data["attachments"][2]["cidrs"].append("2001:db8:3::/48")
+        data["route_tables"][0]["routes"].append({"cidr": "2001:db8:3::1/128", "target": "sandbox"})
+        data["range_checks"] = [{"name": "isolate-ipv6", "source": "app", "source_cidr": "2001:db8:1::/48",
+                                "destination": "sandbox", "destination_cidr": "2001:db8:3::/48",
+                                "expected": "deny"}]
+        report = evaluate(data)
+        self.assertEqual((report["status"], report["failed"]), ("review", 1))
+        failed = [r for r in report["range_checks"][0]["forward"] if not r["passed"]]
+        self.assertEqual(len(failed), 1)
+        self.assertEqual((failed[0]["first_ip"], failed[0]["last_ip"]),
+                         ("2001:db8:3::1", "2001:db8:3::1"))
+
+    def test_ipv6_low_and_maximum_addresses(self):
+        data = snapshot()
+        data["checks"] = []
+        data["attachments"][0]["cidrs"] = ["::/127"]
+        data["attachments"][1]["cidrs"] = ["ffff:ffff:ffff:ffff:ffff:ffff:ffff:fffe/127"]
+        data["route_tables"][0]["routes"] = []
+        data["route_tables"][1]["routes"] = []
+        data["range_checks"] = [{"name": "edge", "source": "app", "source_cidr": "::/127",
+                                "destination": "shared",
+                                "destination_cidr": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:fffe/127",
+                                "expected": "deny"}]
+        check = evaluate(data)["range_checks"][0]
+        self.assertTrue(check["passed"])
+        self.assertEqual(check["reverse"][0]["first_ip"], "::")
+        self.assertEqual(check["forward"][0]["last_ip"], "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff")
+
+    def test_segments_match_exhaustive_small_range(self):
+        data = range_snapshot()
+        data["range_checks"][0]["destination_cidr"] = "10.20.1.0/28"
+        data["route_tables"][0]["routes"].extend([
+            {"cidr": "10.20.1.0/29", "target": "blackhole"},
+            {"cidr": "10.20.1.4/30", "target": "shared"},
+            {"cidr": "10.20.1.15/32", "target": "sandbox"},
+        ])
+        attachments, tables, _, _ = parse(data)
+        segments = evaluate(data)["range_checks"][0]["forward"]
+        from ipaddress import ip_address
+        for endpoint in ip_network("10.20.1.0/28"):
+            containing = [r for r in segments if ip_address(r["first_ip"]) <= endpoint <= ip_address(r["last_ip"])]
+            self.assertEqual(len(containing), 1)
+            expected = lookup(attachments, tables, "app", "shared", endpoint)
+            self.assertEqual(containing[0]["matched_prefix"], expected["matched_prefix"])
+            self.assertEqual(containing[0]["outcome"], expected["outcome"])
+
+    def test_invalid_range_data_fails_closed(self):
+        edits = [
+            lambda d: d["range_checks"][0].update(source_cidr="10.10.0.0/15"),
+            lambda d: d["range_checks"][0].update(destination_cidr="2001:db8:2::/48"),
+            lambda d: d["range_checks"][0].update(destination_cidr="10.20.1.1/24"),
+            lambda d: d["range_checks"][0].update(name=d["checks"][0]["name"]),
+            lambda d: d["range_checks"][0].update(expected="maybe"),
+            lambda d: d.update(range_checks=None),
+            lambda d: d.update(checks=[], range_checks=[]),
+        ]
+        for index, edit in enumerate(edits):
+            data = range_snapshot()
+            edit(data)
+            with self.subTest(case=index), self.assertRaises(ValueError):
+                evaluate(data)
