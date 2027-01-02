@@ -113,3 +113,42 @@ reachability or cover every address in a CIDR. No AWS API or Terraform
 execution is needed.
 
 Reference: [How AWS Transit Gateway works](https://docs.aws.amazon.com/vpc/latest/tgw/how-transit-gateways-work.html).
+
+## Check whole CIDR route intent
+
+A sample endpoint can pass even when a more-specific route disrupts part of
+the expected subnet. Add an optional `range_checks` array to the same
+document, using `source_cidr` and `destination_cidr` instead of the
+point-check IP fields. Each range must be fully contained in one declared
+CIDR on its attachment, with matching IP families. Names must be unique
+across point and range checks. An empty `checks` array is valid if at
+least one range check is supplied.
+
+```sh
+python3 network-ipam/route_intent.py network-ipam/examples/transit-range-intent.json
+python3 network-ipam/route_intent.py network-ipam/examples/transit-range-drift.json
+```
+
+The first exits 0 with five passing checks (three points and two ranges).
+The second exits 1: all three point checks still pass, but the app table
+blackholes 10.20.99.0/24 and introduces an unintended route to
+10.30.99.0/24. These narrow changes violate whole-range availability and
+isolation respectively, even though the sample endpoint addresses are
+unaffected.
+
+Each forward and reverse direction reports inclusive `first_ip` and
+`last_ip` for contiguous segments, their winning prefix, target, outcome
+and pass status. The checker divides the requested CIDR at intersecting
+route-prefix boundaries, using one lookup per interval rather than
+enumerating every address. This also supports large IPv6 ranges.
+An allow range passes only when every segment in both directions routes
+directly to the intended attachment. A deny range passes only when every
+segment in both directions has no route or is blackholed; a one-way leak
+or misdirected route fails. The summary counts both kinds of checks,
+and the original point-only report is unchanged when `range_checks`
+is omitted. Invalid input still exits 2.
+
+The result covers only the declared static transit routes and ranges,
+not actual subnet routing, security groups, packet delivery or workload
+health. Reviewing the full CIDR is stronger evidence of modeled routing
+intent than a point sample, but not proof of live connectivity.
